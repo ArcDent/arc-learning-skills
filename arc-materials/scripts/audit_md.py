@@ -27,7 +27,7 @@ LEFT = re.compile(r"\\left(?![A-Za-z])")
 RIGHT = re.compile(r"\\right(?![A-Za-z])")
 # VLM 把函数名拆成空格字母的残留
 SPLIT_RESIDUE = re.compile(
-    r"(?<![A-Za-z\\])(?:a r c t a n|a r c s i n|a r c c o s|s i n|c o s|t a n|c o t"
+    r"(?<![A-Za-z\\_^])(?:a r c t a n|a r c s i n|a r c c o s|s i n|c o s|t a n|c o t"
     r"|s e c|c s c|e x p|l n|l o g|s h|c h)(?![A-Za-z])"
 )
 
