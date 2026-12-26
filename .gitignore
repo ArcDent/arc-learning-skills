@@ -1,8 +1,14 @@
 /.claude
 /.serena
+/.local/
 
 # 工作流过程文件
 /TODOLIST.md
 /TODOLIST-DONE.md
 /todolist-done/
+/待办/
 /openspec/
+/HANDOFF.md
+
+# Python 运行时生成的缓存
+__pycache__/
