@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="把讲义和课件转成 markdown；提炼出能追回原文的考点清单；用问答、练习和引导式解题学会它" src="https://readme-typing-svg.demolab.com?font=Fira+Code&pause=1000&color=1F6FEB&center=true&vCenter=true&width=480&lines=%E6%8A%8A%E8%AE%B2%E4%B9%89%E5%92%8C%E8%AF%BE%E4%BB%B6%E8%BD%AC%E6%88%90+markdown;%E6%8F%90%E7%82%BC%E5%87%BA%E8%83%BD%E8%BF%BD%E5%9B%9E%E5%8E%9F%E6%96%87%E7%9A%84%E8%80%83%E7%82%B9%E6%B8%85%E5%8D%95;%E7%94%A8%E9%97%AE%E7%AD%94%E3%80%81%E7%BB%83%E4%B9%A0%E5%92%8C%E5%BC%95%E5%AF%BC%E5%BC%8F%E8%A7%A3%E9%A2%98%E5%AD%A6%E4%BC%9A%E5%AE%83">
+  <img alt="把讲义和课件转成 markdown，提炼出能追回原文的概念清单，用问答、练习和引导式解题学会它" src="https://readme-typing-svg.demolab.com?font=Fira+Code&pause=1000&color=1F6FEB&center=true&vCenter=true&width=480&lines=%E6%8A%8A%E8%AE%B2%E4%B9%89%E5%92%8C%E8%AF%BE%E4%BB%B6%E8%BD%AC%E6%88%90+markdown;%E6%8F%90%E7%82%BC%E5%87%BA%E8%83%BD%E8%BF%BD%E5%9B%9E%E5%8E%9F%E6%96%87%E7%9A%84%E6%A6%82%E5%BF%B5%E6%B8%85%E5%8D%95;%E7%94%A8%E9%97%AE%E7%AD%94%E3%80%81%E7%BB%83%E4%B9%A0%E5%92%8C%E5%BC%95%E5%AF%BC%E5%BC%8F%E8%A7%A3%E9%A2%98%E5%AD%A6%E4%BC%9A%E5%AE%83">
 </p>
 
 <p align="center">
@@ -18,28 +18,28 @@
 
 ## 关于
 
-arc-learning-skills 是一组 Claude Code skill，帮学生把一门课从讲义学到会做题。你把讲义和课件交给它，它先转成 markdown、提炼出考点清单，再陪你做概念问答、练习题和引导式解题，最后在仪表盘里汇总进度。
+arc-learning-skills 是一组 Claude Code skill，帮学生把一门课从讲义学到会做题。你把讲义和课件交给它，它先转成 markdown、提炼出概念清单，再打开本机学习工作台陪你做概念问答、出练习题、管漏洞、看进度，遇到不会的题回到对话里一步步引导你做出来。
 
-每个 skill 都只在你用斜杠命令（如 `/arc-distill`）点名时才启动，彼此不会互相调用，全程用中文交流。
+每个 skill 都只在你用斜杠命令如 `/arc-distill` 点名时才启动，彼此不会互相调用，全程用中文交流。
 
 ## 功能
 
-先用前两个 skill 把材料变成考点清单，之后的问答、出题和解题可以任意组合、反复使用：
+先用前两个 skill 把材料变成概念清单，之后运行 `/arc-dashboard` 打开本机学习工作台，问答、出题、漏洞和进度都在同一个网页里操作，对局则在对话里进行并同步到网页。所有学习记录都保存在自己电脑上，网页只监听本机地址，别人打不开。网页内置口试、讲义、实验台三种界面风格，还能切浅色或深色，右上角随时切换，不丢草稿和进度。
 
 ```text
-arc-materials → arc-distill → ┬ arc-concept-quiz 查概念理解
-                              ├ arc-examiner 出题自练 → arc-socratic-drill 对局解题
-                              ├ arc-gaps 补记漏洞
-                              └ → arc-dashboard 进度看板
+arc-materials → arc-distill → ┬ arc-concept-quiz 网页概念问答
+                              ├ arc-examiner 出练习题 → arc-socratic-drill 对话对局解题
+                              ├ arc-gaps 网页漏洞清单
+                              └ → arc-dashboard 学习工作台
 ```
 
 - **材料入库** [`/arc-materials`](arc-materials/SKILL.md)：把 PDF、Office 文档、EPUB、图片和网页转成 markdown，存进课题的 `notes/` 并登记。默认交给 MinerU 云端解析，用不了或不想上传时，改走本地转换或看图转写。
-- **提炼考点** [`/arc-distill`](arc-distill/SKILL.md)：从 `notes/` 里的 markdown 提炼定义、公式等考点，合并进课题的 `concepts.md`。每条都附原文摘录和出处，随时能追回原文。
-- **概念问答** [`/arc-concept-quiz`](arc-concept-quiz/SKILL.md)：每批 5 题，让你用自己的话解释 `concepts.md` 里的概念，按核心点批改，答错当场讲清。当场答对先记为待复验，隔天复验通过才算掌握。
-- **出练习题** [`/arc-examiner`](arc-examiner/SKILL.md)：按指定材料或概念出 3 到 5 道题，题目存进 `problems/`，参考答案单独放在 `.local/answers/`，平时看不到。你说「随便出」时，它优先挑薄弱概念出题。
-- **引导解题** [`/arc-socratic-drill`](arc-socratic-drill/SKILL.md)：拿你给的一道题开一场对局，每轮先问你下一步怎么做，卡住时最多给两级提示。你自己写出完整的解题骨架才算通关。
-- **漏洞清单** [`/arc-gaps`](arc-gaps/SKILL.md)：问你要补哪条漏洞，记进课题的 `gaps.md`，也能改写、删除已有条目。概念问答和引导解题里暴露的漏洞会自动记进同一份清单，出题和仪表盘都从这里读。旧问答、对局文件里的漏洞行，它会问过你再迁进清单。
-- **进度仪表盘** [`/arc-dashboard`](arc-dashboard/SKILL.md)：每次都从概念清单、问答与对局记录、漏洞清单、出题记录重新计算进度，生成浏览器能直接打开的 `dashboard.html`。缺数据的板块直接隐藏，不编数字。
+- **提炼概念** [`/arc-distill`](arc-distill/SKILL.md)：从 `notes/` 里的 markdown 提炼定义、公式等概念，合并进课题的 `concepts.md`，再结合往年试卷和作业标出重点概念。每条都附原文摘录和出处，随时能追回原文。
+- **概念问答** [`/arc-concept-quiz`](arc-concept-quiz/SKILL.md)：打开学习工作台的问答页，按概念出选择、填空，重点概念加一道简答，简答也能在对话里发手写照片作答。选择题和标准填空当场出结果，其余由 Claude 批改，答错的换个问法出订正题，状态和漏洞由脚本自动写回。当场答对先记为待复验，隔天复验通过才算掌握。
+- **出练习题** [`/arc-examiner`](arc-examiner/SKILL.md)：打开练习页选条件或针对某条漏洞出题，也可以在对话里直接点名。题目写进 `problems/`，参考答案藏在 `.local/answers/`，只有对应的对局通关或认输后才能在网页里查看。
+- **引导解题** [`/arc-socratic-drill`](arc-socratic-drill/SKILL.md)：在对话里接一道题开对局，可以直接打字或发手写照片，网页同步显示题目、步骤和结论。每轮先问你下一步怎么做，卡住最多给两级提示，你自己写出解题骨架才算通关。
+- **漏洞清单** [`/arc-gaps`](arc-gaps/SKILL.md)：打开漏洞页直接新增、改写、删除漏洞，或点一下针对某条漏洞出练习题，在对话里说「帮我记一条」也能记。问答和对局里暴露的漏洞会自动写进同一份 `gaps.md`，旧记录里的漏洞行可以问过你再迁进来。
+- **学习工作台** [`/arc-dashboard`](arc-dashboard/SKILL.md)：启动本机服务并打开网页首页，集中看今天该做什么、概念掌握进度、待补漏洞、练习题和对局同步画面，也可以导出一份只读的 `dashboard.html` 随时离线查看。
 - **学习地图** [`/arc-learning-map`](arc-learning-map/SKILL.md)：在对话里列出每个 arc skill 管什么、怎么调用，并讲清三个做题类 skill 的区别。忘了该用哪个时，先看它。
 
 ## 快速开始
@@ -74,6 +74,8 @@ npx skills remove ArcDent/arc-learning-skills -g    # 卸载全局安装
 ```
 
 项目级安装会在仓库根目录生成 `skills-lock.json`，记下装了哪些 skill，更新时要用到，别删。
+
+网页服务要用 Python 3.9 以上，系统自带的就行。
 
 材料转换还会用到：
 

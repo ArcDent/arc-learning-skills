@@ -60,6 +60,10 @@ def parse_entries(text: str) -> tuple[list[Entry], list[str]]:
     cur_point: str | None = None
     for idx, raw in enumerate(text.splitlines(), start=1):
         line = raw.rstrip()
+        if line.startswith("## "):
+            # 重点对照是独立的表，不属于上一条概念的字段。
+            cur = cur_point = None
+            continue
         if line.startswith("### "):
             m = TITLE_RE.match(line)
             if not m:
@@ -73,7 +77,7 @@ def parse_entries(text: str) -> tuple[list[Entry], list[str]]:
             entries.append(cur)
             cur_point = None
             continue
-        if cur is None or line.startswith("## "):
+        if cur is None:
             cur_point = None
             continue
         m = re.match(r"^- (定义|要点|原文|出处|依赖|状态)：(.*)$", line)
