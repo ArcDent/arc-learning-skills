@@ -21,6 +21,13 @@ TITLE = re.compile(r'^###\s+(D-\d{3,})\s+(.*)（([^（）]+)）\s*$')
 STAR = re.compile(r'^\|\s*(D-\d{3,})\s*\|\s*(.*?)\s*\|\s*$')
 GAP = re.compile(r'^- (.+?)(?: \[(D-\d{3,})\])? @ (\S+) · (问答|对局（认输）|对局|手动)(?: · (.+))?$')
 TYPES = {'choice': '选择题', 'fill': '填空题', 'essay': '简答题'}
+CLIENTS = {
+    'claude': dict(id='claude', label='Claude', prefix='/', mode='auto'),
+    'codex': dict(id='codex', label='Codex', prefix='$', mode='manual'),
+    'agy': dict(id='agy', label='AGY', prefix='/', mode='auto'),
+    'agent': dict(id='agent', label='助手', prefix='/', mode='auto'),
+}
+SESSION_VARS = {'agy': 'ANTIGRAVITY_CONVERSATION_ID', 'codex': 'CODEX_THREAD_ID', 'claude': 'CLAUDE_CODE_SESSION_ID'}
 
 
 class Error(Exception):
@@ -63,6 +70,33 @@ def dumps(data):
 
 def digest(s):
     return hashlib.sha256(s.encode()).hexdigest()
+
+
+def detect_client(explicit=None, env=None):
+    env = os.environ if env is None else env
+    client = explicit if explicit is not None else (env.get('ARC_CLIENT') or None)
+    if client is None:
+        hits = [key for key, var in SESSION_VARS.items() if env.get(var)]
+        if not hits:
+            if env.get('ANTIGRAVITY_AGENT'):
+                hits.append('agy')
+            if env.get('CLAUDECODE') or env.get('CLAUDE_CODE_ENTRYPOINT'):
+                hits.append('claude')
+        if not hits:
+            return None
+        check(len(hits) == 1, '检测到多个客户端，请传入 --client <claude|codex|agy>', 'usage')
+        client = hits[0]
+    check(client in CLIENTS, '请用 --client 或 ARC_CLIENT 指定 claude、codex、agy 或 agent', 'usage')
+    val = env.get(SESSION_VARS[client]) if client in SESSION_VARS else None
+    return dict(client=client, mode=CLIENTS[client]['mode'], session=digest(client + ':' + val)[:16] if val else None)
+
+
+def owner_matches(owner, caller):
+    if not owner:
+        return True
+    if caller is None:
+        return owner.get('client') == 'agent' and not owner.get('session')
+    return caller['client'] == owner.get('client') and (not owner.get('session') or caller.get('session') == owner['session'])
 
 
 def pick(obj, names):
@@ -207,6 +241,41 @@ class Store:
 
     def save(self, name, value):
         self.write(f'{ARC}/{name}.json', value)
+
+    def claim_owner(self, caller):
+        caller = caller or dict(client='agent', mode='auto', session=None)
+        owner = self.local('owner')
+        if owner.get('session') and owner_matches(owner, caller):
+            return owner
+        owner = dict(pick(caller, 'client mode session'), generation=int(owner.get('generation', 0)) + 1, opened=now())
+        self.save('owner', owner)
+        self.save('waiter', {})
+        for jid, j in self.jobs.items():
+            if j['st'] == 'taken':
+                j['st'] = 'new'
+                j.pop('gen', None)
+                j.pop('by', None)
+                j.pop('claim', None)
+                self.save('jobs/' + jid, j)
+        return owner
+
+    def check_owner(self, caller, jid=None, claim=None):
+        owner = self.local('owner')
+        if not owner_matches(owner, caller):
+            raise WaiterReplaced
+        if owner and jid is not None:
+            j = self.jobs.get(jid)
+            if not j or j['st'] == 'done':
+                return owner
+            if (j['st'] != 'taken' or j.get('gen') != owner.get('generation')
+                    or not j.get('claim') or claim != j['claim']):
+                raise WaiterReplaced
+        return owner
+
+    def client_info(self):
+        owner = self.local('owner')
+        client = owner.get('client') if isinstance(owner, dict) else None
+        return dict(CLIENTS[client] if isinstance(client, str) and client in CLIENTS else CLIENTS['claude'])
 
     def issue(self, path, line, msg):
         problem = dict(file=str(path), line=line, text=msg)
@@ -444,33 +513,52 @@ class Store:
             q.update(st='done', cancelled=True)
             self.record(q, quiz_md(q))
 
-    def take(self, wait=False, first=False):
-        if wait and not first and self.local('waiter').get('pid') != os.getpid():
-            raise WaiterReplaced
+    def take(self, wait=False, first=False, owner=None, wid=None):
+        if owner is None:
+            owner = self.local('owner')
         ready = [j for j in self.jobs.values() if j['st'] == 'new' or (j['st'] == 'taken' and (first or not wait))]
         if wait:
             # 只有新提交需要等学生停笔，重发未交完的任务不用再等。
-            if ready and all(j['st'] == 'new' for j in ready) and alive(self.local('server').get('pid')):
+            if ready and all(j['st'] == 'new' for j in ready):
                 last = max([datetime.fromisoformat(j['since']).timestamp() for j in ready] +
                            [self.local('submission').get('time', 0)])
                 if time.time() - last < 1:
                     ready = []
-            self.save('waiter', {} if ready else dict(pid=os.getpid(), beat=time.time()))
+            self.save('waiter', {} if ready else dict(pid=os.getpid(), wid=wid, gen=owner.get('generation', 0), beat=time.time()))
             if not ready:
                 return None
-        for j in ready:
+        jobs = []
+        for j in reversed(ready):
             j['st'] = 'taken'
+            data = j['data']
+            if owner:
+                j.update(gen=owner.get('generation', 0), by=owner.get('client'), claim=secrets.token_hex(8))
+                data = dict(data, claim=j['claim'])
             self.progress(j)
-        return {'jobs': [j['data'] for j in reversed(ready)]}
+            if data['type'] == 'make_problems':
+                files = self.problem_files(data)
+                if files:
+                    data = dict(data, done=len(files), done_files=sorted(files))
+            jobs.append(data)
+        return {'jobs': jobs}
 
     def link(self):
+        mode = self.client_info()['mode']
+        pending = sum(1 for j in self.jobs.values() if j['st'] == 'new')
         cutoff = time.time() - 600
-        busy = [j for j in self.jobs.values() if j['st'] == 'taken' and datetime.fromisoformat(j['since']).timestamp() >= cutoff]
-        if busy:
+        taken = [j for j in self.jobs.values() if j['st'] == 'taken']
+        active = [j for j in taken if datetime.fromisoformat(j['since']).timestamp() >= cutoff]
+        n, since = 0, None
+        if active:
+            st, since = 'busy', max(j['since'] for j in active)
             n = sum(len(j['data'].get('items', [])) + j['data'].get('n', 0) - j.get('count', 0)
-                    + sum(len(c['types']) for c in j['data'].get('concepts', [])) for j in busy)
-            return dict(st='busy', n=n, since=max(j['since'] for j in busy))
-        return dict(st='on' if time.time() - self.local('waiter').get('beat', 0) <= 15 else 'off', n=0, since=None)
+                    + sum(len(c['types']) for c in j['data'].get('concepts', [])) for j in active)
+        elif mode == 'manual':
+            st = 'manual'
+            since = min((j['created'] for j in self.jobs.values() if j['st'] == 'new'), default=None)
+        else:
+            st = 'on' if time.time() - self.local('waiter').get('beat', 0) <= 15 else 'off'
+        return dict(st=st, n=n, since=since, mode=mode, pending=pending, stale=len(taken) - len(active))
 
     def latest_quiz(self, topic):
         return next((s for k, s in self.sessions.items() if k.startswith('q') and s['topic'] == topic), None)
@@ -703,8 +791,11 @@ class Store:
             return None
         keys, jobs = self.local('keys/' + q['id']), self.grading(q)
         view = dict(**pick(q, 'id st since size order drafts'), waiting=0, grading=None, concepts=[])
+        view['queued'] = q['st'] == 'making' and any(
+            j.get('sid') == q['id'] and j['data']['type'] == 'make_quiz' and j['st'] == 'new' for j in self.jobs.values())
         if jobs:
-            view['grading'] = dict(n=sum(len(j['data']['items']) for j in jobs), since=max(j['since'] for j in jobs))
+            view['grading'] = dict(n=sum(len(j['data']['items']) for j in jobs), since=max(j['since'] for j in jobs),
+                                   queued=all(j['st'] == 'new' for j in jobs))
         for c in q['concepts']:
             row = dict(**pick(c, 'id star mode taught result'), name=None, sum=None, items=[], fixes=[])
             reveal = visible(q, c)
@@ -887,11 +978,63 @@ class Store:
             reason = '随便出' if (scope, args['level'], args['kind']) == ('都行', '中', '都行') else '、'.join([scope, args['level'], args['kind']])
         self.enqueue('make_problems', topic, **pick(args, 'n range level kind'), reason=reason, gap=gap, gapDesc=desc, cids=cids)
 
+    def problem_files(self, data):
+        return {r['problem_file'] for r in self.problems(data['topic']) if r.get('batch') == data['id']}
+
+    def problem_put(self, jid, data):
+        j = self.job(jid, 'make_problems')
+        task = j['data']
+        topic, total = task['topic'], task['n']
+        existing = self.problem_files(task)
+        check(len(existing) < total, '这批题已经出齐，请运行 problems done ' + jid)
+        for key, label in [('title', '题名'), ('source', '来源'), ('stem', '题干'), ('answer', '答案正文')]:
+            check(text(data.get(key)), f'请填写{label}')
+        title, source = one_line(data['title']), one_line(data['source'])
+        check(strings(data.get('topics')), '请至少填写一个考点')
+        check(data.get('difficulty') in ('易', '中', '难'), '难度请选择易、中或难')
+        check(data.get('question_type') in ('计算', '选择', '判断', '证明'), '题型请选择计算、选择、判断或证明')
+        check(data.get('cognitive_level') in ('记忆', '理解', '应用', '分析', '评价', '创造'),
+              '认知层级请选择记忆、理解、应用、分析、评价或创造')
+        entries = self.concepts(topic) if (self.root / topic / 'concepts.md').is_file() else None
+        points = []
+        for cid in data['topics']:
+            if entries is not None and re.fullmatch(r'D-\d{3,}', cid):
+                check(cid in entries, f'{topic}/concepts.md 里找不到 {cid}，请核对考点编号')
+                points.append(cid + ' ' + entries[cid]['name'])
+            else:
+                points.append(cid)
+
+        day = today()
+        base = day + '-' + re.sub(r'[/\\:]', '／', title)
+        seq = 1
+        while True:
+            name = base + (f'-{seq}' if seq > 1 else '') + '.md'
+            pfile, afile = f'{topic}/problems/{name}', f'.local/answers/{name}'
+            if not (self.root / pfile).exists() and not (self.root / afile).exists():
+                break
+            seq += 1
+        header = (f"# {title}\n\n- 日期：{day}\n- 考点：{'、'.join(points)}\n- 难度：{data['difficulty']}\n"
+                  f"- 题型：{data['question_type']}\n- 认知层级：{data['cognitive_level']}\n"
+                  f"- 来源：{'自编' if source == 'self' else source}\n\n")
+        self.write(pfile, header + '## 题目\n\n' + data['stem'] + '\n')
+        self.write(afile, header + data['answer'] + '\n')
+        row = dict(date=day, topic=topic, **pick(data, 'topics difficulty question_type cognitive_level'),
+                   source=source, problem_file=pfile, answer_file=afile, batch=jid, reason=task.get('reason'))
+        if task.get('gap'):
+            row['gap'] = task['gap']
+        index = self.read(INDEX)
+        if index and not index.endswith('\n'):
+            index += '\n'
+        self.write(INDEX, index + dumps(row) + '\n')
+        j['count'] = len(existing) + 1
+        self.progress(j)
+        return dict(problem_file=pfile, answer_file=afile, count=j['count'], total=total)
+
     def problem_progress(self, jid, count=None):
         j = self.job(jid, 'make_problems')
         total = j['data']['n']
         if count is None:
-            files = {r['problem_file'] for r in self.problems(j['data']['topic']) if r.get('batch') == jid}
+            files = self.problem_files(j['data'])
             check(len(files) == total, f'这批要出 {total} 道，只找到 {len(files)} 道，请补齐登记行和题目、答案文件')
         else:
             check(j.get('count', 0) <= count <= total, f'已完成的题数不能倒退，也不能超过 {total}')
@@ -900,6 +1043,7 @@ class Store:
 
     def batches(self, topic, drills, gaps, answer=None):
         batches = {}
+        prefix = self.client_info()['prefix']
         for r in self.problems(topic):
             path, day = r['problem_file'], r['date']
             pid = Path(path).stem
@@ -924,7 +1068,7 @@ class Store:
                     g.update(st='made' if g['left'] else 'done', batch=bid if not done or not g['batch'] else g['batch'])
             batch['items'].append(dict(id=pid, name=title, level=r['difficulty'], kind=r['question_type'],
                                        cids=r['topics'], done=done, key=key, stem=raw.partition('## 题目')[2].strip() or raw,
-                                       cmd='/arc-socratic-drill ' + path))
+                                       cmd=prefix + 'arc-socratic-drill ' + path))
         check(answer is None, '找不到这道练习题，请刷新', 'stale')
         return sorted(reversed(list(batches.values())), key=lambda b: b['date'], reverse=True)
 
@@ -995,13 +1139,14 @@ class Store:
                 # 任务从新到旧排，只看每类最近一个，重新做过就不再提旧的原因。
                 failed.setdefault('practice' if data['type'] == 'make_problems' else 'quiz', j.get('error'))
                 if data['type'] == 'make_problems' and j['st'] != 'done':
-                    making = dict(n=j.get('count', 0), total=data['n'], since=j['created'])
+                    making = dict(n=j.get('count', 0), total=data['n'], since=j['created'], queued=j['st'] == 'new')
                     target = data['gap']
             for g in self.gaps(topic):
                 since = making['since'] if making and target == g['id'] else None
                 if g['cid'] in hidden and g['cid'] in entries:
                     g['desc'] = g['desc'].replace(entries[g['cid']]['name'], g['cid'])
-                gaps.append(dict(**pick(g, 'id desc cid from date'), st='none', batch=None, left=0, total=0, since=since))
+                gaps.append(dict(**pick(g, 'id desc cid from date'), st='none', batch=None, left=0, total=0, since=since,
+                                 queued=bool(since and making['queued'])))
             batches = self.batches(topic, history, gaps)
             for b in batches:
                 activity.append((0, dict(date=b['date'], kind='出题', text=b['reason'] or b['items'][0]['name'], tail=f"{len(b['items'])} 道")))
@@ -1014,7 +1159,7 @@ class Store:
         state = dict(topic=topic, topics=menu, today=plan, tabs=tabs, status=counts, courses=courses, blocked=blocked,
                      concepts=concepts, gaps=gaps, batches=batches, making=making, failed=dict(quiz=failed.get('quiz'), practice=failed.get('practice')),
                      activity=[a for _, a in activity[:5]], undistilled=notes, quiz=q, drill=drill, drills=drills,
-                     errors=list(self.errors))
+                     errors=list(self.errors), client=self.client_info())
         state.update(rev=digest(dumps(state)), now=now(), link=self.link())
         return state
 

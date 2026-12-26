@@ -4,7 +4,7 @@
 
 ## 第 0 步 token
 
-token 在 .local/mineru-token，600 权限，git 忽略。缺失或失效时用选择题提问工具问用户能否提供。能提供就写入 chmod 600 并跑 `uv run scripts/mineru_run.py --ping` 验证。拒绝就按输入格式改走 docs/local.md 或 docs/officecli.md。
+token 在 .local/mineru-token，600 权限，git 忽略。缺失或失效时先问用户能否提供（优先用选择题提问工具，没有时列编号选项）。能提供就写入 chmod 600 并跑 `uv run scripts/mineru_run.py --ping` 验证。拒绝就按输入格式改走 docs/local.md 或 docs/officecli.md。
 
 ## 流程
 

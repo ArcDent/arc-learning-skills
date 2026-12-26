@@ -1,0 +1,5 @@
+interface:
+  display_name: "概念问答"
+  short_description: "打开学习工作台问答页，按概念清单出选择、填空和简答题并批改"
+policy:
+  allow_implicit_invocation: false

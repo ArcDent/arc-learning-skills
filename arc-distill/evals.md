@@ -1,6 +1,6 @@
 # arc-distill 路由评测
 
-> 防职责边界漂移:每次改 SKILL.md 后过一遍。arc 系列在 Claude Code 里已设 disable-model-invocation,只能 /点名启动;本表用于检查 arc-learning-map 的指路是否正确,以及不支持该字段的客户端里的自动触发。
+> 防职责边界漂移:每次改 SKILL.md 后过一遍。arc 系列已通过 `disable-model-invocation: true`（Claude Code、AGY）和 `agents/openai.yaml` 的 `allow_implicit_invocation: false`（Codex）关闭自动触发，只能由用户点名启动;本表用于检查 arc-learning-map 的指路是否正确,以及不支持这类字段的客户端里的自动触发。
 > arc 体系五件套边界:materials 只转换,distill 只凝练,examiner 只出题,socratic-drill 只带做用户给的题,concept-quiz 只考清单内概念。
 
 ## 用例

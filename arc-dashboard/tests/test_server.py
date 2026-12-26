@@ -1,11 +1,14 @@
 import http.client
 import json
+import os
 import socket
+import threading
 import time
-from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock, patch
 from urllib.parse import urlencode
 
-from test_core import Fixture, TOPIC, concept, questions
+from test_core import Fixture, TOPIC, concept, core, questions
 import arc_server
 from arc_server import Handler, ThreadingHTTPServer
 
@@ -17,6 +20,8 @@ class ServerTests(Fixture):
         s = self.server = ThreadingHTTPServer(('127.0.0.1', 32123), Handler, bind_and_activate=False)
         self.addCleanup(s.server_close)
         s.root, s.template, s.token, s.server_port = self.root, self.template, 'token', 32123
+        s.inst, s.last = 'instance', 10
+        self.info = dict(pid=os.getpid(), port=s.server_port, token=s.token, proto=arc_server.PROTO, inst=s.inst)
         self.headers = {'Host': '127.0.0.1:32123', 'X-Arc': '1', 'Cookie': 'arc_32123=token'}
 
     def request(self, path, data=None, headers=None):
@@ -55,6 +60,156 @@ class ServerTests(Fixture):
         same = self.request('/api/state?rev=' + s['rev'])[1]
         self.assertEqual(set(same), {'ok', 'same', 'now', 'link'})
         self.assertTrue(same['same'])
+
+    def test_public_client(self):
+        s = self.request('/api/state')[1]['state']
+        self.assertEqual(s['client'], core.CLIENTS['claude'])
+        self.assertEqual(self.request('/', headers={'Cookie': ''})[1], '请在对话里运行 /arc-dashboard 打开')
+        self.call('claim_owner', core.detect_client('agy', {}))
+        agy = self.request('/api/state?rev=' + s['rev'])[1]['state']
+        self.assertNotEqual(agy['rev'], s['rev'])
+        self.assertEqual(agy['client'], core.CLIENTS['agy'])
+        path = self.register()['problem_file']
+        self.assertEqual(self.state()['batches'][0]['items'][0]['cmd'], '/arc-socratic-drill ' + path)
+        owner = self.call('claim_owner', core.detect_client(env=dict(CODEX_THREAD_ID='private-thread')))
+        state = self.request('/api/state')[1]['state']
+        self.assertEqual(state['client'], dict(id='codex', label='Codex', prefix='$', mode='manual'))
+        self.assertEqual(state['batches'][0]['items'][0]['cmd'], '$arc-socratic-drill ' + path)
+        same = self.request('/api/state?rev=' + state['rev'])[1]
+        self.assertEqual(set(same), {'ok', 'same', 'now', 'link'})
+        self.assertEqual(same['link']['st'], 'manual')
+        self.api('export')
+        for secret in ('session', 'generation', 'private-thread', owner['session']):
+            self.assertNotIn(secret, str((state, same)) + (self.root / 'dashboard.html').read_text())
+        self.assertEqual(self.request('/', headers={'Cookie': ''})[1], '请在对话里运行 $arc-dashboard 打开')
+        self.assertEqual(self.request('/api/state', headers={'Cookie': ''})[1]['msg'], '服务已重开，请回到对话重新打开工作台')
+        self.assertEqual(self.request('/', headers={'Host': 'other'})[1]['msg'], '请用工作台给出的本机地址打开')
+
+    def test_unauthenticated_owner_error(self):
+        def denied():
+            r, body = self.request('/', headers={'Cookie': ''})
+            self.assertEqual(r.status, 403)
+            self.assertEqual(body, '请在对话里运行 /arc-dashboard 打开')
+
+        for raw in ('{', 'null', '{"client":[]}'):
+            self.call('write', core.ARC + '/owner.json', raw)
+            denied()
+        with patch.object(core.Store, 'client_info', side_effect=PermissionError('无权读取 owner.json')):
+            denied()
+
+    def test_health_and_probe(self):
+        r, body = self.request('/health', headers={'Cookie': '', 'X-Arc': ''})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(body, dict(ok=True, proto=2, inst=self.server.inst))
+        self.assertEqual(self.request('/health', headers={'Host': 'other'})[0].status, 400)
+        for inst in (self.server.inst, 'other'):
+            a, b = socket.socketpair()
+            conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port)
+            conn.sock = a
+            a.settimeout(3)
+            self.server.process_request(b, ('127.0.0.1', 10000))
+            with patch('http.client.HTTPConnection', return_value=conn) as connect:
+                self.assertEqual(arc_server.probe(dict(self.info, inst=inst)), inst == self.server.inst)
+                connect.assert_called_once_with('127.0.0.1', self.server.server_port, timeout=0.3)
+        self.assertEqual(self.server.last, 10)
+        with patch('http.client.HTTPConnection') as connect:
+            response = connect.return_value.getresponse.return_value
+            for status, data in [(403, body), (200, dict(body, proto=1)), (200, None)]:
+                response.status, response.read.return_value = status, json.dumps(data)
+                self.assertFalse(arc_server.probe(self.info))
+            for error in (TimeoutError, ConnectionRefusedError, PermissionError):
+                connect.side_effect = error
+                self.assertEqual(arc_server.probe(self.info), error is PermissionError)
+            self.assertFalse(arc_server.probe(dict(self.info, proto=1)))
+
+    def test_bind_failures_preserve_owner(self):
+        owner = self.call('claim_owner', core.detect_client('claude', {}))
+        self.call('save', 'waiter', dict(wid='original'))
+        self.call('save', 'server_error', dict(msg='上次的错误'))
+        def start(cmd, **kwargs):
+            name = cmd[-1]
+            self.assertRegex(name, r'^server_error-[0-9a-f]{16}$')
+            self.assertFalse(self.call('local', name))
+            with self.assertRaises(core.Error):
+                arc_server.serve(self.root, name)
+            return Mock(poll=lambda: 1)
+
+        for error, count, msg in [(PermissionError(), 1, '当前环境禁止监听本机端口'), (OSError('占用'), 20, '20 个端口')]:
+            with patch.object(arc_server, 'ThreadingHTTPServer', side_effect=error) as bind, patch('subprocess.Popen', start):
+                with self.assertRaisesRegex(core.Error, msg):
+                    arc_server.open_page(self.root, 'quiz', TOPIC, True, core.detect_client('codex', {}))
+            self.assertEqual(bind.call_count, count)
+            self.assertEqual(self.call('local', 'owner'), owner)
+            self.assertEqual(self.call('local', 'waiter'), dict(wid='original'))
+            self.assertEqual(self.call('local', 'server_error'), dict(msg='上次的错误'))
+            self.assertFalse(list((self.root / core.ARC).glob('server_error-*.json')))
+
+    def test_concurrent_start_errors(self):
+        barrier = threading.Barrier(2)
+        def start(cmd, **kwargs):
+            name = cmd[-1]
+            self.call('save', name, dict(msg=name))
+            barrier.wait(3)
+            return Mock(poll=lambda: 1)
+
+        def attempt():
+            with self.assertRaises(core.Error) as e:
+                arc_server.open_page(self.root, 'quiz', TOPIC, True)
+            return str(e.exception)
+
+        with patch('subprocess.Popen', start), ThreadPoolExecutor(2) as pool:
+            results = [pool.submit(attempt) for _ in range(2)]
+            messages = {result.result() for result in results}
+        self.assertEqual(len(messages), 2)
+        self.assertTrue(all(msg.startswith('server_error-') for msg in messages))
+        self.assertFalse(list((self.root / core.ARC).glob('server_error-*.json')))
+
+    def test_restart_old_or_unrelated_service(self):
+        def start(cmd, **kwargs):
+            self.assertFalse(self.call('local', 'server'))
+            self.assertEqual(self.call('local', 'owner'), owner)
+            self.call('save', 'server', self.info)
+            return Mock(pid=os.getpid())
+
+        for proto in (1, 2):
+            owner = self.call('claim_owner', core.detect_client('claude', {}))
+            self.call('save', 'server', dict(self.info, proto=proto, inst='old'))
+            with patch.object(arc_server, 'probe', return_value=False) as probe, patch('time.sleep'), \
+                    patch.object(arc_server, 'stop', wraps=arc_server.stop) as stop, patch('subprocess.Popen', start):
+                result = arc_server.open_page(self.root, 'quiz', TOPIC, True, core.detect_client('codex', {}))
+            self.assertEqual(stop.call_count, int(proto == 1))
+            self.assertEqual(probe.call_count, int(proto == 2))
+            self.assertTrue(result['started'])
+            self.assertEqual(result['client'], 'codex')
+
+    def test_service_changes_during_probe(self):
+        def probe(info):
+            if info['inst'] == 'old':
+                self.call('save', 'server', self.info)
+                return valid
+            self.assertEqual(self.call('local', 'owner'), owner)
+            return True
+
+        for valid in (True, False):
+            owner = self.call('claim_owner', None)
+            self.call('save', 'server', dict(self.info, token='old', inst='old'))
+            with patch.object(arc_server, 'probe', probe), patch('subprocess.Popen', side_effect=AssertionError):
+                result = arc_server.open_page(self.root, 'quiz', TOPIC, True)
+            self.assertFalse(result['started'])
+            self.assertIn('?k=token', result['url'])
+
+    def test_open_browser(self):
+        def start(*args, **kwargs):
+            self.call('save', 'server', self.info)
+            return Mock(pid=os.getpid())
+
+        with patch('subprocess.Popen', start), patch('webbrowser.open', return_value=True) as browser:
+            result = arc_server.open_page(self.root, 'today', None, False)
+            self.assertTrue(result['started'] and result['browser'])
+            self.assertEqual(result['client'], 'agent')
+            browser.assert_called_once_with(result['url'])
+        with patch('webbrowser.open', side_effect=OSError), patch.object(arc_server, 'probe', return_value=True):
+            self.assertFalse(arc_server.open_page(self.root, 'today', None, False)['browser'])
 
     def test_hidden_and_duplicate(self):
         self.list.write_text('## 条目\n' + concept(1) + concept(2, '⚠', 'D-001'))
@@ -128,12 +283,14 @@ class ServerTests(Fixture):
             info = self.call('local', 'server')
             tokens.append(info['token'])
             self.assertEqual(info['port'], ports[-1])
+            self.assertEqual((info['proto'], info['inst']), (2, self.server.inst))
+            self.assertRegex(info['inst'], r'^[0-9a-f]{16}$')
             self.assertEqual((self.root / '.local/arc/server.json').stat().st_mode & 0o777, 0o600)
             self.assertFalse(arc_server.open_page(self.root, 'quiz', TOPIC, True)['started'])
             self.server.last -= 14401
 
         self.server.handle_request = idle
-        with patch.object(arc_server, 'ThreadingHTTPServer', bind):
+        with patch.object(arc_server, 'ThreadingHTTPServer', bind), patch.object(arc_server, 'probe', return_value=True):
             arc_server.serve(self.root)
             arc_server.serve(self.root)
         self.assertEqual(ports[1], ports[0] + 1)

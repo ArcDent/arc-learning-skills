@@ -1,0 +1,5 @@
+interface:
+  display_name: "出题官"
+  short_description: "按网页任务或指定条件出练习题，题目和参考答案分开落盘"
+policy:
+  allow_implicit_invocation: false

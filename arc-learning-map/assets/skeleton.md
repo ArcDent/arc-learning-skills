@@ -13,8 +13,8 @@ arc-materials → arc-distill → ┬ arc-concept-quiz 网页概念问答
 
 支线说明：
 - 入库与提炼：`materials` 把新材料转成 markdown，`distill` 提炼成概念清单 `concepts.md` 并标出重点概念。
-- 学习工作台：运行 `/arc-dashboard` 在同一网页做概念问答、出练习题、管漏洞和看进度，也可用 `/arc-concept-quiz`、`/arc-examiner`、`/arc-gaps` 直达对应页。
-- 对局与记录：拿练习题用 `/arc-socratic-drill` 在对话里开对局，支持手写照片并同步到网页。所有记录由脚本维护，三条支线靠 `concepts.md` 的概念编号如 `D-012` 对上。
+- 学习工作台：运行 `/arc-dashboard`（Codex 中为 `$arc-dashboard`）在同一网页做概念问答、出练习题、管漏洞和看进度，也可用 `arc-concept-quiz`、`arc-examiner`、`arc-gaps` 直达对应页。哪个工具打开工作台，就由哪个工具接管后续出题和批改。
+- 对局与记录：拿练习题用 `/arc-socratic-drill`（Codex 中为 `$arc-socratic-drill`）在对话里开对局，支持手写照片并同步到网页。所有记录由脚本维护，三条支线靠 `concepts.md` 的概念编号如 `D-012` 对上。
 
 ## 使用场景
 

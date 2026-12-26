@@ -1,0 +1,5 @@
+interface:
+  display_name: "漏洞清单"
+  short_description: "打开学习工作台漏洞页管理漏洞并针对漏洞出题，或对话内维护"
+policy:
+  allow_implicit_invocation: false

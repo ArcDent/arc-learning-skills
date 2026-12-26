@@ -1,0 +1,5 @@
+interface:
+  display_name: "材料入库"
+  short_description: "把 PDF、Office 文档、EPUB、图片和网页转成 markdown 存进课题 notes/"
+policy:
+  allow_implicit_invocation: false

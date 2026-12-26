@@ -27,9 +27,9 @@ disable-model-invocation: true
 
 ### 1. 接入口与条件
 
-- **默认打开网页**：用户只调用 `/arc-examiner` 时，运行 `python3 {arc-dashboard 路径}/scripts/arc.py open practice`，指定了课题就加上 `--topic 课题`，再按同级目录 `arc-dashboard/assets/loop.md` 守着等 `make_problems` 任务。
-- **网页任务**：收到 `make_problems` 后直接采用任务带的 `topic`、`n`、`range`、`level`、`kind`、`reason`、`gap`、`gapDesc`、`cids`，不再逐项向用户提问。
-- **对话点名出题**：用户在对话里直接给材料、指定范围或说「随便出」时才用选择题提问工具补齐未说明的条件：覆盖范围、难度 `易 / 中 / 难`、题型 `计算 / 选择 / 判断 / 证明`、题数 `1 / 3 / 5`。说「随便出」时优先从课题 `concepts.md` 的 `⚠` 条目、`gaps.md` 未补漏洞和 `index.jsonl` 未覆盖概念里选 3 道中等题。
+- **默认打开网页**：用户只调用 `arc-examiner` 且未带条件时，运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" open practice`（Codex 建议加 `--no-browser`），指定了课题就加上 `--topic 课题`，再按同级目录 `arc-dashboard/assets/loop.md` 依 `mode` 处理网页发来的 `make_problems` 任务。
+- **网页任务**：收到 `make_problems` 后直接采用任务带的 `topic`、`n`、`range`、`level`、`kind`、`reason`、`gap`、`gapDesc`、`cids`，不再逐项向用户提问。如果任务带了 `done` 和 `done_files`，说明换会话前已经写好其中几道，只补写剩余题数，不覆盖已登记题目。
+- **对话点名出题**：用户在对话里直接给材料、指定范围或说「随便出」时才补齐未说明的条件（有选择题提问工具就用它，没有时在对话里列编号选项并附推荐项）：覆盖范围、难度 `易 / 中 / 难`、题型 `计算 / 选择 / 判断 / 证明`、题数 `1 / 3 / 5`。说「随便出」时优先从课题 `concepts.md` 的 `⚠` 条目、`gaps.md` 未补漏洞和 `index.jsonl` 未覆盖概念里选 3 道中等题。
 
 ### 2. 阈值检查
 
@@ -46,10 +46,10 @@ disable-model-invocation: true
 
 ### 4. 逐题写进文件
 
-按「先答案后题干」逐题完成：写答案文件、写题目文件、向 `index.jsonl` 追加一行。
+按「先答案后题干」逐题完成：
 
-- 网页任务：每写完一道运行 `python3 {arc-dashboard 路径}/scripts/arc.py problems progress <任务id> <已完成几道>`，不要攒到最后一起写。
-- 对话直接出题：没有任务编号，登记时 `batch` 写 `c-日期-序号`，如 `c-20261226-1`，同一批用同一个。`reason` 写这批的条件，如「第 3 章，中等难度」，针对漏洞的写「针对漏洞 D-063」。
+- **网页任务**：不要直接写题目文件、答案文件或 `index.jsonl`。每准备好一道题，运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" problems put <任务id> --claim <凭据>` 从标准输入传入 JSON（字段见 `arc-dashboard/assets/data-contract.md` 第 6 节），由脚本在锁内校验归属后一次性写盘、登记并更新进度，不要攒到最后一起交。若退出码为 `4` 说明接管权已切走，立即停止。
+- **对话直接出题**：直接按 `assets/templates.md` 写答案文件、写题目文件，再向 `index.jsonl` 追加一行。没有任务编号，登记时 `batch` 写 `c-日期-序号`，如 `c-20261226-1`，同一批用同一个。`reason` 写这批的条件，如「第 3 章，中等难度」，针对漏洞的写「针对漏洞 D-063」。
 
 ### 5. 自查与交卷
 
@@ -61,11 +61,11 @@ disable-model-invocation: true
 - 题目文件不含铁律 2 禁止内容。
 - `index.jsonl` 字段齐全，`topics` 里带 `D-xxx` 的编号都能在 `concepts.md` 找到，清单外的内容写文字。
 
-网页任务全部写完并登记后，运行 `python3 {arc-dashboard 路径}/scripts/arc.py problems done <任务id>` 校验。
+网页任务全部写完并登记后，运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" problems done <任务id> --claim <凭据>` 校验并完结任务。
 
 ### 6. 停下汇报
 
-- 网页任务按 `arc-dashboard/assets/loop.md` 第 5 节只报一句进度，不贴题干或答案。
+- 网页任务按 `arc-dashboard/assets/loop.md` 第 5 节收尾汇报，不贴题干或答案。
 - 对话出题列出本批路径、考点、题型、难度及未覆盖概念。
 - 两种情况都提示用户：在网页练习页点开题目复制开局命令，到对话里粘贴即可开对局。到此必须停，不给提示。
 

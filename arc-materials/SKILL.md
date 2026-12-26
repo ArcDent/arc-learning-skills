@@ -37,7 +37,7 @@ MinerU 是默认路线，不可用或拒绝传云时 pdf 改走 `docs/model-read
 
 ### 1. 收集与归属
 
-点名文件直接列；点名目录就扫描候选格式列清单，排除 `.git/`、`node_modules/` 和 notes/ 内已有产物。用选择题提问工具逐份确认归属课题，可选现有课题夹、`inbox/` 或新建课题。归属只用用户亲口确认的答案。
+点名文件直接列；点名目录就扫描候选格式列清单，排除 `.git/`、`node_modules/` 和 notes/ 内已有产物。逐份确认归属课题（优先用客户端自带的选择题提问工具，没有时列编号选项并附推荐项），可选现有课题夹、`inbox/` 或新建课题。归属只用用户亲口确认的答案。
 
 ### 2. 判重
 
@@ -55,4 +55,4 @@ MinerU 是默认路线，不可用或拒绝传云时 pdf 改走 `docs/model-read
 
 ### 5. 落盘登记后停
 
-产物目录不存在则创建。产物写盘后往 `.local/ingest-index.jsonl` 追加登记。汇报产物路径、来源、规模、tool、fidelity 与已知盲区，提示下一步可用 `/arc-distill` 凝练。
+产物目录不存在则创建。产物写盘后往 `.local/ingest-index.jsonl` 追加登记。汇报产物路径、来源、规模、tool、fidelity 与已知盲区，提示下一步可用 `arc-distill`（Claude Code 和 AGY 用 `/arc-distill`，Codex 用 `$arc-distill`）凝练。

@@ -33,7 +33,7 @@
     return '<div class="item" data-pid="' + esc(q.id) + '"><button class="srow" type="button" data-q="' + esc(q.id) + '" aria-expanded="false"' + (!q.done ? " data-first" : "") + ' style="--i:' + i + '"><span class="k">第 ' + (i + 1) + ' 题</span><span class="x">' + mdInline(q.name) +
       '</span><i class="lead"></i><span class="r lv">' + esc(q.level || "") + '</span><span class="r kd">' + esc(q.kind || "") + '</span><span class="r ids">' + esc(idsText) + '</span><span class="r st2" data-done="' + (!!q.done) + '">' + (q.done ? "做过" : "没做") + "</span>" + icon("right", "arr") +
       '</button><div class="open"><section class="qopen"><h3><small>第 ' + (i + 1) + " 题</small>" + mdInline(q.name) + '</h3><div class="q">' + md(q.stem || "") + '</div><div class="acts2">' +
-      btn("p", "复制开局命令", "", 'data-copy="' + esc(q.cmd || "") + '" data-done="已复制，去 Claude 粘贴"') + keyAct + '</div><div class="ans">' + (cached ? '<div class="def">' + md(cached) + "</div>" : "") + "</div></section></div></div>";
+      btn("p", "复制开局命令", "", 'data-copy="' + esc(q.cmd || "") + '" data-done="已复制，去 ' + esc(A.clientLabel()) + ' 粘贴"') + keyAct + '</div><div class="ans">' + (cached ? '<div class="def">' + md(cached) + "</div>" : "") + "</div></section></div></div>";
   }
   function flattenBatches(batches) { var flat = []; (batches || []).forEach(function (b) { (b.items || []).forEach(function (q, i) { flat.push({ b: b, q: q, idx: i }); }); }); return flat; }
   function batchesPageHtml(batches) {
@@ -48,7 +48,11 @@
     }).join("") + (flat.length > 30 ? '<div class="pager">' + pagerHtml(P.pg, 30, flat.length, "道", "p-") + "</div>" : "");
   }
   function pTotalText(batches) { var n = 0, d = 0; (batches || []).forEach(function (b) { (b.items || []).forEach(function (q) { n++; if (q.done) d++; }); }); return n ? "练习题 " + n + " 道，做过 " + d + " 道" : "还没有练习题"; }
-  function makingBarHtml(mk) { return mk ? '<p class="mark wait">' + icon("pending") + '<span>正在出第 <b class="nth">' + (mk.n || 1) + "</b> 道，共 " + (mk.total || 3) + ' 道，</span><span class="tick" data-since="' + esc(mk.since || "") + '">已等 1 秒</span></p>' : ""; }
+  function makingBarHtml(mk) {
+    if (!mk) return "";
+    if (A.isQueued(mk.queued)) return '<p class="mark wait">' + icon("pending") + "<span>已提交出题（共 " + (mk.total || 3) + " 道），" + esc(A.sayContinue()) + "就开始出题</span></p>";
+    return '<p class="mark wait">' + icon("pending") + '<span>正在出第 <b class="nth">' + (mk.n || 1) + "</b> 道，共 " + (mk.total || 3) + ' 道，</span><span class="tick" data-since="' + esc(mk.since || "") + '">已等 1 秒</span></p>';
+  }
   function makeErrHtml(e) { return e ? '<section class="errbox">' + icon("misconceived") + "<p>没出成：" + mdInline(String(e).replace(/。$/, "")) + "。你选的条件还在。</p>" + btn("s sm", "再试一次", "", 'data-do="retry"') + "</section>" : ""; }
   function practice() {
     var st = NET.state(); if (!st) return A.pages.today();
@@ -60,7 +64,7 @@
       P.want = "";
     }
     var on = P.form || !hasAll;
-    page.innerHTML = hero(pTotalText(batches), btn(on ? "s" : "p big", "随便出 3 道", "", 'data-do="make" data-any' + (st.making ? " disabled" : "")) + btn("s", on ? "收起条件" : "指定条件", "", 'data-do="cond" aria-expanded="' + on + '"'), hasAll ? "在 Claude 对话里做，可以拍照发过去。想练某个漏洞，去漏洞页点「针对它出题」。" : "选好条件就能出，材料里有往年试卷时会照着它的样子出。") +
+    page.innerHTML = hero(pTotalText(batches), btn(on ? "s" : "p big", "随便出 3 道", "", 'data-do="make" data-any' + (st.making ? " disabled" : "")) + btn("s", on ? "收起条件" : "指定条件", "", 'data-do="cond" aria-expanded="' + on + '"'), hasAll ? "在 " + esc(A.clientLabel()) + " 对话里做，可以拍照发过去。想练某个漏洞，去漏洞页点「针对它出题」。" : "选好条件就能出，材料里有往年试卷时会照着它的样子出。") +
       '<div class="under"><div class="perr">' + makeErrHtml(st.failed && st.failed.practice) + '</div><div class="formbox">' + (on ? formHtml() : "") + '</div><div class="making">' + makingBarHtml(st.making) + '</div><div class="batches">' + batchesPageHtml(batches) + "</div></div>";
     A.tick();
     if (P.openId) { var ob = $('[data-q="' + CSS.escape(P.openId) + '"]'); if (ob) openQ(ob, "none"); else P.openId = ""; }
@@ -73,7 +77,11 @@
     if (mkBox) mkBox.innerHTML = makingBarHtml(next.making); if (erBox) erBox.innerHTML = makeErrHtml(next.failed && next.failed.practice); if (ab) ab.disabled = !!next.making;
     $(".hero .say").textContent = pTotalText(next.batches || []);
     var nextB = next.batches || [], prevB = (prev && prev.batches) || [];
-    if (JSON.stringify(nextB) !== JSON.stringify(prevB)) {
+    var clientChanged = !!(prev && prev.client && next.client && (prev.client.id !== next.client.id || prev.client.prefix !== next.client.prefix));
+    if (clientChanged) {
+      var due = $(".hero .due"); if (due && nextB.length) due.textContent = "在 " + A.clientLabel() + " 对话里做，可以拍照发过去。想练某个漏洞，去漏洞页点「针对它出题」。";
+    }
+    if (clientChanged || JSON.stringify(nextB) !== JSON.stringify(prevB)) {
       var list = $(".batches"), sc = list && list.scrollHeight > list.clientHeight + 1 ? list : page, top = sc ? sc.scrollTop : 0, h0 = sc ? sc.scrollHeight : 0;
       if (list) list.innerHTML = batchesPageHtml(nextB);
       if (P.openId) { var ob = $('[data-q="' + CSS.escape(P.openId) + '"]'); if (ob) openQ(ob, "none"); }
@@ -105,13 +113,16 @@
     }).map(function (x) { return x.g; });
   }
   function openGaps(st) { return sortGaps((st && st.gaps) || []).filter(function (g) { return g.st !== "done"; }); }
-  function gapRow(g, brief) {
-    var act = NET.isExport
+  function gapActHtml(g, brief) {
+    return NET.isExport
       ? (g.st === "done" ? '<span class="r done2">' + icon("check") + "做过</span>" : g.st === "made" ? '<span class="r">出过没做' + (g.left ? "，剩 " + g.left + " 道" : "") + "</span>" : '<span class="r">没出过题</span>')
-      : g.since ? '<span class="mark wait gapwait">' + icon("pending") + '<span class="tick" data-since="' + esc(g.since) + '">正在出题，已等 1 秒</span></span>'
+      : g.since ? (A.isQueued(g.queued) ? '<span class="mark wait gapwait">' + icon("pending") + "<span>" + esc(A.sayContinue()) + "出题</span></span>" : '<span class="mark wait gapwait">' + icon("pending") + '<span class="tick" data-since="' + esc(g.since) + '">正在出题，已等 1 秒</span></span>')
       : g.st === "none" ? btn(brief ? "l sm" : "s sm", "针对它出题", "", 'data-gap-id="' + esc(g.id) + '"')
       : g.st === "made" ? btn(brief ? "l sm hot" : "p sm", g.left && g.total && g.left < g.total ? "继续做，剩 " + g.left + " 道" : "去做这 " + (g.left || g.total || 1) + " 道", "", 'data-do="toprac" data-for="' + esc(g.batch || g.id) + '"')
       : '<span class="r done2">' + icon("check") + "做过</span>";
+  }
+  function gapRow(g, brief) {
+    var act = gapActHtml(g, brief);
     var more = (brief || NET.isExport) ? "" : '<span class="morebox"><button type="button" class="dots" data-gmore="' + esc(g.id) + '" aria-label="改写或删除" aria-expanded="false">' + icon("more") + "</button></span>";
     return '<li data-gid="' + esc(g.id) + '" data-st="' + esc(g.st) + '"><span class="k">' + esc(g.cid || "手动") + '</span><span class="x">' + mdInline(g.desc) + "</span>" + (brief ? '<i class="lead"></i>' : "") + '<span class="r meta2">' + esc(g.from || "") + "，" + esc(shortDate(g.date)) + '</span><span class="act2">' + act + "</span>" + more + "</li>";
   }
@@ -141,7 +152,18 @@
       var inp = $(".addgap input"), val = inp ? inp.value : "", foc = inp && document.activeElement === inp;
       gaps(); var i2 = $(".addgap input"); if (i2) { i2.value = val; if (foc) i2.focus(); } return;
     }
-    if (V.editingId && $('.edit[data-eid="' + CSS.escape(V.editingId) + '"]')) return;
+    if (V.editingId && $('.edit[data-eid="' + CSS.escape(V.editingId) + '"]')) {
+      /* 保留正在编辑的漏洞输入框，原地刷新其余行的操作提示与计数 */
+      var byId = {}; (next.gaps || []).forEach(function (g) { byId[g.id] = g; });
+      $$(".gapbox .rows li[data-gid]").forEach(function (li) {
+        var gid = li.dataset.gid, g = byId[gid];
+        if (!g) return;
+        li.dataset.st = g.st;
+        var a2 = $(".act2", li); if (a2) a2.innerHTML = gapActHtml(g, false);
+      });
+      A.tick();
+      return;
+    }
     var sc = $(".gtab") || page, top = sc.scrollTop; gapList(); sc.scrollTop = top;
   };
   function addGap() {
@@ -209,7 +231,7 @@
     var st = NET.state(); if (!st) return A.pages.today();
     var rows = A.statusRows(st), total = rows.reduce(function (a, b) { return a + b[2]; }, 0);
     var headSay = total ? total + " 个概念，掌握了 " + (st.status ? st.status.mastered : 0) + " 个" : "这门课还没有概念";
-    if (!total) { page.innerHTML = hero(headSay, "") + '<div class="under">' + (NET.isExport ? "" : '<section class="steps3"><h2>提炼概念</h2><ol><li><b>把材料放进来</b><p>讲义、作业、往年试卷都行，放在课题文件夹里。</p></li><li><b>转成文字</b>' + command("/arc-materials") + "</li><li><b>提炼概念</b>" + command("/arc-distill") + "</li></ol></section>") + "</div>"; return; }
+    if (!total) { page.innerHTML = hero(headSay, "") + '<div class="under">' + (NET.isExport ? "" : '<section class="steps3"><h2>提炼概念</h2><ol><li><b>把材料放进来</b><p>讲义、作业、往年试卷都行，放在课题文件夹里。</p></li><li><b>转成文字</b>' + command(A.skillCmd("arc-materials")) + "</li><li><b>提炼概念</b>" + command(A.skillCmd("arc-distill")) + "</li></ol></section>") + "</div>"; return; }
     page.innerHTML = hero(headSay, NET.isExport ? "" : btn("s sm", icon("out") + "导出只读页", "", 'data-do="export"')) + '<div class="board">' + boardHtml(st) + "</div>" +
       '<div class="under"><section class="clist"><div class="finder"><label class="search">' + icon("search") + '<input name="find" aria-label="找概念" placeholder="编号、名称、公式、出处" value="' + esc(K.q) + '"><kbd>/</kbd></label><div class="fchips">' +
       chips("cst", [["all", "全部"]].concat(rows.map(function (s) { return [s[0], s[1]]; })), K.st) + '<label class="kindsel"><span>类型</span><select name="ckind"><option value="">都看</option>' +
@@ -258,8 +280,9 @@
       return clk ? '<button class="srow" type="button" ' + attr + '><span class="k">' + esc(shortDate(dt)) + '</span><span class="x">' + esc(title) + '</span><i class="lead"></i><span class="r">' + esc(tail) + "</span>" + icon("right", "arr") + "</button>"
         : '<div class="srow"><span class="k">' + esc(shortDate(dt)) + '</span><span class="x">' + esc(title) + '</span><i class="lead"></i><span class="r">' + esc(tail) + "</span></div>";
     };
+    var cl = esc(A.clientLabel());
     var say = NET.isExport ? (list.length ? "对局记录 " + list.length + " 场" : "还没有对局记录") : (d ? "正在做 1 场对局" : "现在没有在做的对局");
-    var startBox = NET.isExport ? "" : '<section class="steps3 startbox"><h2>在对话里开一场</h2><ol><li><b>复制命令，粘贴到 Claude 对话里</b>' + command("/arc-socratic-drill") + "</li><li><b>把题目发过去</b><p>贴文字、拍照都行。练习题在练习页复制命令，题目会一起带上。</p></li><li><b>在对话里一步步答</b><p>这一页会自动打开那场对局。</p></li></ol></section>";
+    var startBox = NET.isExport ? "" : '<section class="steps3 startbox"><h2>在对话里开一场</h2><ol><li><b>复制命令，粘贴到 ' + cl + " 对话里</b>" + command(A.skillCmd("arc-socratic-drill")) + "</li><li><b>把题目发过去</b><p>贴文字、拍照都行。练习题在练习页复制命令，题目会一起带上。</p></li><li><b>在对话里一步步答</b><p>这一页会自动打开那场对局。</p></li></ol></section>";
     var over = function (o) { return o.tail === "通关" || o.tail === "认输"; };
     var others = list.filter(function (o) { return !over(o) && !(d && o.title === d.title && o.date === d.date); });
     var curTail = d ? (((d.steps || []).find(function (x) { return x.st === "now"; }) || {}).name || "进行中") : "";
@@ -267,7 +290,7 @@
     var activePart = d || others.length ? "<h2>正在做的</h2>" + (d ? rowBtn(d.date, d.title, curTail, 'data-do="resume"', true) : "") + others.map(rowOf).join("") : "";
     var donePart = done.length ? "<h2>做完的</h2>" + done.map(rowOf).join("") : "";
     page.className = "page p-newdrill";
-    page.innerHTML = hero(say, "", "对局在 Claude 对话里做，这里同步显示题目、每一步和结论。") + '<div class="under">' + startBox + (activePart || donePart ? '<section class="recent2">' + activePart + donePart + "</section>" : "") + "</div>";
+    page.innerHTML = hero(say, "", NET.isExport ? "历史对局记录，只读查看。" : "对局在 " + cl + " 对话里做，这里同步显示题目、每一步和结论。") + '<div class="under">' + startBox + (activePart || donePart ? '<section class="recent2">' + activePart + donePart + "</section>" : "") + "</div>";
   }
   function ended(d, isNow, h) {
     var passed = d.st === "passed" || (!d.st && d.tail === "通关"), end = d.end || {}, bones = end.bones || [], gapsArr = end.gaps || [];

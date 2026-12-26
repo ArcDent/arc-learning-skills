@@ -14,7 +14,7 @@
   function serverNow() { return Date.now() + clockOffset; }
   function toMs(v) { if (v == null) return 0; if (typeof v === "number") return v; var ms = Date.parse(v); return isNaN(ms) ? 0 : ms; }
 
-  var state = null, rev = "", topic = lsGet("arc-topic") || "", link = { st: "on", n: 0, since: null };
+  var state = null, rev = "", topic = lsGet("arc-topic") || "", link = { st: "on", n: 0, since: null, mode: "auto", pending: 0, stale: 0 };
   var down = false, moved = false, polling = false, pollTimer = 0, topicGen = 0, uncertain = null;
   var hooks = { onState: function () {}, onConn: function () {}, onDraft: function () {}, onTick: function () {}, isDrill: function () { return false; } };
 
@@ -79,7 +79,7 @@
     })));
   }
   function isFast() {
-    if (uncertain || link.st === "busy" || hooks.isDrill()) return true;
+    if (uncertain || link.st === "busy" || link.pending > 0 || hooks.isDrill()) return true;
     if (!state) return false;
     return !!(state.making || hasWaitQuiz(state.quiz) || (state.drill && state.drill.st === "wait") || (state.gaps || []).some(function (g) { return !!g.since; }));
   }
@@ -91,7 +91,7 @@
   function applyState(next, reason) {
     var prev = state; state = next; rev = next.rev || "";
     if (next.topic) { topic = next.topic; lsSet("arc-topic", topic); }
-    syncClock(next.now); link = next.link || { st: "on", n: 0, since: null }; down = false;
+    syncClock(next.now); link = next.link || { st: "on", n: 0, since: null, mode: "auto", pending: 0, stale: 0 }; down = false;
     hooks.onConn(link.st || "on", link); hooks.onState(next, prev, reason); flushDrafts();
   }
   function poll(force) {

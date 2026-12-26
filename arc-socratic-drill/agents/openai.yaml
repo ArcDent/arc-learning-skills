@@ -1,0 +1,5 @@
+interface:
+  display_name: "苏格拉底对局"
+  short_description: "在对话里逐轮引导解题并写出解题骨架，同时同步到学习工作台"
+policy:
+  allow_implicit_invocation: false
