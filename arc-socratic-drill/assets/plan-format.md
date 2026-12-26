@@ -1,6 +1,6 @@
 # 计划文件和总结的写法
 
-对局文件的路径、模板、首行状态标记和每轮四节全部由脚本维护，格式见同级目录 `arc-dashboard/assets/data-contract.md` 第 3 节，写入命令见同文件第 6 节。
+对局文件的路径、模板、首行状态标记和每轮四节全部由脚本维护，格式见同级目录 `arc-dashboard/assets/data-contract.md` 第 3 节，写入命令见 `arc-dashboard/assets/commands.md`「对局」一节。
 
 ## 计划文件格式
 

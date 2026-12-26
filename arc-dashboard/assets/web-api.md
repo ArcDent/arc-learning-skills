@@ -1,11 +1,11 @@
 # 学习工作台的网页接口
 
-本机服务和网页之间怎么传数据。记录文件、判题规则和给 AI 工具用的命令见 `data-contract.md`。
+本机服务和网页之间怎么传数据。记录文件和判题规则见 `data-contract.md`，给 AI 工具用的命令见 `commands.md`。
 
 ## 谁能连
 
-- 只监听 `127.0.0.1`。端口按学习仓库的绝对路径算出来，每次相同。被别的程序占了就往后找，最多找 20 个；遇到监听权限拒绝时直接报错，不空试端口。
-- 每次启动换一个随机令牌。`GET /?k=令牌` 校验通过后写 `HttpOnly; SameSite=Strict` 的 cookie，cookie 名里带端口，再跳到 `/`。查询参数 `p` 是要打开的页，`topic` 是课题，跳转后的地址是 `/?topic=课题#页名`。没有有效 cookie 的 `GET /` 返回 403 和一句「请在对话里运行 `<前缀>arc-dashboard` 打开」；读取归属失败时降级用默认前缀 `/` 并照常返回 403，绝不泄露文件路径或内部错误。
+- 只监听 `127.0.0.1`。端口按学习仓库的绝对路径算出来，每次相同。被别的程序占了就往后找，最多找 20 个。遇到监听权限拒绝时直接报错，不空试端口。
+- 每次启动换一个随机令牌。`GET /?k=令牌` 校验通过后写 `HttpOnly; SameSite=Strict` 的 cookie，cookie 名里带端口，再跳到 `/`。查询参数 `p` 是要打开的页，`topic` 是课题，跳转后的地址是 `/?topic=课题#页名`。没有有效 cookie 的 `GET /` 返回 403 和一句「请在对话里运行 `<前缀>arc-dashboard` 打开」。读取归属失败时降级用默认前缀 `/` 并照常返回 403，绝不泄露文件路径或内部错误。
 - `GET /health` 只返回 `{"ok":true,"proto":2,"inst":"…"}`，供 `open` 确认存活进程确实是本仓库兼容版本的工作台服务，不更新空闲计时，不返回任何学习数据或凭据。
 - 所有 `/api/` 请求都要满足四条：
   - 有效 cookie。
@@ -70,12 +70,15 @@
 }
 ```
 
-- `client`：当前接管工作台的客户端公开画像（`id`、`label`、`prefix`、`mode`），参与 `rev` 计算，切端时立刻触发网页刷新文案与复制命令。仓库尚无 `owner.json` 时默认为 `claude`。绝不下发 `session`、`generation` 等内部字段。`batches[].items[].cmd` 按 `client.prefix` 生成（Claude 和 AGY 为 `/arc-socratic-drill …`，Codex 为 `$arc-socratic-drill …`）。
-- `link`（含 `st`、`n`、`since`、`mode`、`pending`、`stale`；`same` 响应仍只保留 `ok`、`same`、`now`、`link` 四个顶层键）：
+- `client`：当前接管工作台的客户端公开信息（`id`、`label`、`prefix`、`mode`），参与 `rev` 计算，切端时立刻触发网页刷新文案与复制命令。仓库尚无 `owner.json` 时默认为 `claude`。绝不下发 `session`、`generation` 等内部字段。`batches[].items[].cmd` 按 `client.prefix` 生成（Claude 和 AGY 为 `/arc-socratic-drill …`，Codex 为 `$arc-socratic-drill …`）。
+- `link` 含 `st`、`n`、`since`、`mode`、`pending`、`stale`。`same` 响应只有 `ok`、`same`、`now`、`link` 四个顶层键。`st` 的取值：
   - `busy`：有任务被取走还没做完，并且 10 分钟内有进展。`n` 是剩余题数，`since` 取「取走时刻」和「最近一次有进展的时刻」里较晚的。
   - `on`：`mode` 为 `auto` 且有等待命令在等（15 秒内有心跳）。
   - `off`：`mode` 为 `auto` 且既不忙也没有近期心跳。
-  - `manual`：`mode` 为 `manual` 且不忙。此时用 `pending`（待领取 `new` 任务数）和 `stale`（超过 10 分钟无进展的 `taken` 任务数）区分「手动空闲」「已交好，等回对话说继续」和「处理超时，回对话说继续恢复」；`pending > 0` 时 `since` 为最早一条 `new` 任务的创建时间，否则为 `null`。
+  - `manual`：`mode` 为 `manual` 且不忙。
+- `link.st` 为 `manual` 时：
+  - `pending` 是待领取的 `new` 任务数，`stale` 是超过 10 分钟无进展的 `taken` 任务数。两者用来区分「手动空闲」「已交好，等回对话说继续」和「处理超时，回对话说继续恢复」。
+  - `since` 在 `pending > 0` 时为最早一条 `new` 任务的创建时间，否则为 `null`。
 - 「45 秒没进展」由网页用 `now` 和 `since` 在 `st === "busy"` 时自己算。
 - `today.main`，同时满足几条时取前面的：
   - `fix`：有批好等订正的，`n` 题。
@@ -88,7 +91,7 @@
   - `empty`：没有概念。
 - `concepts[].locked`：正在作答、还没出小结的概念。这时 `name`、`def`、`points` 都给空，`type` 照给。`missing` 是还没掌握的前置名称。
 - `concepts` 按清单顺序，`gaps` 按记录先后，`batches`、`activity`、`drills` 新的在前。`activity` 最多 5 条。
-- `making` 没有出题任务时为 `null`；有任务时 `queued` 为 `true` 表示任务仍为 `new`（尚未被领取）。针对漏洞出题时，那条漏洞的 `since` 是开始时刻，`queued` 同样表示是否尚未领取。
+- `making` 没有出题任务时为 `null`。有任务时 `queued` 为 `true` 表示任务仍为 `new`（尚未被领取）。针对漏洞出题时，那条漏洞的 `since` 是开始时刻，`queued` 同样表示是否尚未领取。
 - `failed` 是上次没做成的原因，`quiz` 管问答的出题和批改，`practice` 管练习题。重新开始同类任务时清掉。批改没做成时，再发一次 `quiz/grade` 就重新送去批。
 - 文本字段都是 markdown，公式用 `$…$`、`$$…$$`。
 
@@ -160,6 +163,6 @@
 | `POST /api/gaps/add` | `topic`、`desc`、`cid` 可空 | 加一条，来源 `手动` |
 | `POST /api/gaps/edit` | `topic`、`id`、`desc` | 改写描述 |
 | `POST /api/gaps/delete` | `topic`、`id` | 删除 |
-| `POST /api/problems/make` | `topic`、`range`、`level`、`kind`、`n`，或 `topic`、`gap` | 建 `make_problems` 任务，条件的取值见 `data-contract.md` 第 6 节 |
+| `POST /api/problems/make` | `topic`、`range`、`level`、`kind`、`n`，或 `topic`、`gap` | 建 `make_problems` 任务，条件的取值见 `commands.md`「任务」一节 |
 | `POST /api/drill/seen` | `topic`、`id` | 看过通关页了 |
 | `POST /api/export` | 无 | 写出 `dashboard.html`，返回 `{"ok":true,"file":"dashboard.html"}` |

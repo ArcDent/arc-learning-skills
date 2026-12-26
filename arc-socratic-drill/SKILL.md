@@ -8,7 +8,9 @@ disable-model-invocation: true
 
 > 核心信条：**答案是你写出来的，不是我讲出来的。**
 
-对局全程在对话里进行，学生可以直接打字或发手写照片，每一轮同步用脚本记下来供学习工作台实时展示。对局文件格式见同级目录 `arc-dashboard/assets/data-contract.md` 第 3 节，命令和 JSON 字段见同文件第 6 节。
+对局全程在对话里进行，学生可以直接打字或发手写照片。建局前读同级目录 `arc-dashboard/assets/commands.md` 的「对局」一节，里面是命令和 JSON 字段。
+
+下文的 `arc.py` 都指 `python3 "{arc-dashboard 路径}/scripts/arc.py"`，执行时写全，在学习仓库根运行。`{arc-dashboard 路径}` 是和本 skill 目录同级的 `arc-dashboard` 目录。
 
 ## 铁律
 
@@ -17,7 +19,7 @@ disable-model-invocation: true
 3. **提示最多两级**：卡住时第一次给方向，第二次给更具体的提示，仍卡就讲解当前这一步，讲完请学生自己写出来。学生说「讲这一步」就直接讲。公式、表格、定义和材料原文直接贴进提示，不算提示次数。
 4. **公式只在必要时写**：只有题目本身要求推导或写公式的步骤才让学生写公式，其余用文字说思路。提问不堆公式，一句话能说清的不用符号。
 5. **不出题、不换题**：只接受学生给的题目，包括 `{课题}/problems/` 里的练习题。题目信息不全先问清，不自行脑补。
-6. **每轮必同步**：提问、批改、提示、讲解都在对话里直接说，同时每轮用 `drill start`、`drill add` 写入记录，不手写对局文件。
+6. **每轮必同步**：提问、批改、提示、讲解都在对话里直接说，同时每轮用 `drill start`、`drill add` 写入记录，供学习工作台实时展示。不手写对局文件。
 7. **不改概念状态**：`concepts.md` 的状态由概念问答负责，本 skill 不改它。
 
 ## 漏洞
@@ -30,7 +32,7 @@ disable-model-invocation: true
 ## 文件约定
 
 - **对局记录**：由 `arc.py` 自动写进 `{课题}/drills/`。
-- **计划文件**：由本 skill 直接写，落点、保密、模板、摸底三分类与通关总结写法见 `assets/plan-format.md`，对话范例见 `assets/session-sample.md`。
+- **计划文件**：由本 skill 直接写，落点、保密、模板、摸底三分类与通关总结写法见 `assets/plan-format.md`。拿不准某一轮怎么说、怎么记时，读对话范例 `assets/session-sample.md`。
 
 ## 流程
 
@@ -38,8 +40,8 @@ disable-model-invocation: true
 
 1. 定题目来源：学生贴的文本、指定文件或 `{课题}/problems/…` 路径。给的是 `{课题}/problems/…` 路径时，`source` 写这个路径，参考答案在 `.local/answers/` 的同名文件里，结束前绝不外露。
 2. 定课题：题目在 `{课题}/problems/` 下就直接取该课题，否则问学生归属哪个课题（优先用客户端自带的选择题提问工具，没有时列编号选项并附推荐项）。
-3. 问学生要不要打开学习工作台同步看。要打开就运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" open drill --topic 课题`（Codex 建议加 `--no-browser`），再照同级目录 `arc-dashboard/assets/loop.md` 按返回的 `mode` 接管（`auto` 模式后台起 `wait`，`manual` 模式不起 `wait`，直接照常推进对局）。不开也照常做、记录照记。
-4. 在对话里提出第 1 轮摸底问题，同时运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" drill start` 建局。计划文件等摸底批完再写。
+3. 问学生要不要打开学习工作台同步看。要打开就按同级目录 `arc-dashboard/assets/loop.md` 打开并接管，页名写 `drill`，加上 `--topic 课题`，`manual` 模式下直接照常推进对局。不开也照常做、记录照记。
+4. 在对话里提出第 1 轮摸底问题，同时运行 `arc.py drill start` 建局。计划文件等摸底批完再写。
 
 第 1 轮固定为摸底，请学生复述求什么、已知什么、关键条件是什么，再说说打算怎么入手、联想到什么方法或公式。学生开局就说没思路时，第二件事换成引导问题，比如「题里哪个条件最关键，它能告诉你什么」。摸底不判对错、不给提示。学生摸底时明确说「这题我会」，直接进第 4 步终局。
 
@@ -55,14 +57,14 @@ disable-model-invocation: true
 
 ### 3. 每轮循环
 
-1. **收到回答先记 `answer`**：学生发文字或照片后，立刻运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" drill add <id>` 只传 `answer`，让网页先显示「正在看」。照片里有看不清的字，或者准备判错时，先把认出来的内容在对话里复述一遍确认，再下结论。
+1. **收到回答先记 `answer`**：学生发文字或照片后，立刻运行 `arc.py drill add <id>` 只传 `answer`，让网页先显示「正在看」。照片里有看不清的字，或者准备判错时，先把认出来的内容在对话里复述一遍确认，再下结论。
 2. **中途提问单记**：学生中途问概念、符号或公式不算提示次数，也不判错，直接解答并用 `drill add` 的 `question` 和 `reply` 记下。
 3. **核对与批改**：
    - 学生自贴题目时先定好当前这一步的核对要点，拿不准就标注存疑，不硬判。
    - 等价写法算对。
    - 同一份回答里别处写对的符号、下标小错算笔误，一行指出并判对。
    - 结论对但理由没写算对，只有该理由正是本题考点才在下一轮追问。
-4. **回话并同步**：在对话里给出具体结论、必要的提示或讲解以及下一问，同时运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" drill add <id>` 记下 `verdict`、`hint`、`fold`、`ask` 和可选的 `goto`：
+4. **回话并同步**：在对话里给出具体结论、必要的提示或讲解以及下一问，同时运行 `arc.py drill add <id>` 记下 `verdict`、`hint`、`fold`、`ask` 和可选的 `goto`：
    - 这一步走通：`verdict.ok` 传 `true`，带 `fold` 总结本步并给下一问 `ask`。不带 `goto` 时照旧往下走一步。关键一步走通后剩下只是机械计算时，问学生自己算完还是直接进终局。
    - 跳步：`goto` 取第几大步的数字，或者「骨架」。学生摸底时说会做或中途说懂了，`goto` 传「骨架」直接进第 4 步终局，摸底直进时可以还不传 `steps`。
    - 卡住：`verdict.ok` 传 `false`，按铁律 3 写明错在哪或卡在哪并给 `hint`，重问当前这一步。第三次仍卡，用 `verdict.kind` 为 `teach` 讲解这一步，请学生自己重做。回答为空或只说不会时，先问清是看不懂题还是不知用什么工具，再给提示。
@@ -82,7 +84,7 @@ disable-model-invocation: true
 
 ### 6. 续场
 
-学生说「继续答题」或要接着做未完对局时，运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" drill show` 取出最近一场未完对局和文件路径，再读 `.local/drill-plans/` 里的同名计划文件，从当前步骤继续。没有未完对局时如实说明。
+学生说「继续答题」或要接着做未完对局时，运行 `arc.py drill show` 取出最近一场未完对局和文件路径，再读 `.local/drill-plans/` 里的同名计划文件，从当前步骤继续。没有未完对局时如实说明。
 
 ## 注意
 

@@ -8,23 +8,25 @@ disable-model-invocation: true
 
 > 核心信条：**能用自己的话说清核心，就算懂。**
 
-概念问答在学习工作台网页里作答，题目由脚本选题派发，问答记录、掌握状态回写和漏洞记录都由脚本完成。题型组合、判题和状态流转见同级目录 `arc-dashboard/assets/data-contract.md` 第 4 节，命令和 JSON 字段见同文件第 6 节。
+概念问答在学习工作台网页里作答，脚本选题派发，本 skill 负责出题和批改。
+
+下文的 `arc.py` 都指 `python3 "{arc-dashboard 路径}/scripts/arc.py"`，执行时写全，在学习仓库根运行。`{arc-dashboard 路径}` 是和本 skill 目录同级的 `arc-dashboard` 目录。
 
 ## 铁律
 
 1. **只考清单内概念**：出题和批改基准一律取自任务给的概念条目和 `concepts.md`。学生点名清单外的概念，提示先用 `arc-distill`（Claude Code 和 AGY 用 `/arc-distill`，Codex 用 `$arc-distill`）提炼，不现场编基准。
 2. **先答后讲**：学生作答前不讲解、不给提示，也不在对话里剧透题目、选项或答案。
-3. **只通过脚本交卷**：不手写问答文件，不手改 `concepts.md` 状态，不手写 `gaps.md`。所有结果都通过 `arc.py` 提交。
-4. **没过要讲清错在哪**：只有实质误解或核心点缺失才判没过，必须说清错在哪、为什么，并给出对的理解。
+3. **只通过脚本交卷**：不手写问答文件，不手改 `concepts.md` 状态，不手写 `gaps.md`。所有结果都通过 `arc.py` 提交，由脚本写回。
 
 ## 启动
 
-1. 在学习仓库根运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" open quiz`（Codex 建议加 `--no-browser`），学生指定了课题就加上 `--topic 课题`。
-2. 照同级目录 `arc-dashboard/assets/loop.md` 按返回的 `mode` 接管处理网页发来的 `make_quiz`、`grade`、`grade_fix` 任务（`auto` 模式后台起 `wait`，`manual` 模式提示学生操作完回来说「继续」后跑 `take`）。
+按同级目录 `arc-dashboard/assets/loop.md` 打开工作台并接管，页名写 `quiz`，学生指定了课题就加上 `--topic 课题`。网页会发来 `make_quiz`、`grade`、`grade_fix` 三种任务。
+
+出题和批改前读 `arc-dashboard/assets/commands.md` 的「任务」一节，里面是 JSON 字段和脚本检查项。要查题型组合、判题或状态怎么变，读 `arc-dashboard/assets/data-contract.md` 第 4 节。
 
 ## 怎么出好题
 
-收到 `make_quiz` 任务后，按任务里每个概念指定的 `types` 和顺序出题，问法参考 `assets/question-styles.md`，用 `python3 "{arc-dashboard 路径}/scripts/arc.py" quiz put <任务id> --claim <凭据>` 提交（任务带 `claim` 时必传）：
+收到 `make_quiz` 任务后，按任务里每个概念指定的 `types` 和顺序出题，问法参考 `assets/question-styles.md`，用 `arc.py quiz put <任务id> --claim <凭据>` 提交：
 
 1. **两题不重复**：同一个概念的选择题和填空题考两个不同方面，不把同一句话换个壳问两遍。
 2. **控制作答长度**：需要多步推导的不要出成概念题。
@@ -41,12 +43,12 @@ disable-model-invocation: true
 
 ## 怎么批改
 
-收到 `grade` 或 `grade_fix` 任务后，逐题批改并用 `python3 "{arc-dashboard 路径}/scripts/arc.py" quiz grade <任务id> --claim <凭据>` 提交（任务带 `claim` 时必传）。
+收到 `grade` 或 `grade_fix` 任务后，逐题批改并用 `arc.py quiz grade <任务id> --claim <凭据>` 提交。
 
-1. **核心对就判过**：核心理解对就判过，只批题面实际问到的内容，题面没引出来的要点不扣分。
+1. **核心对就判过**：只有实质误解或核心点缺失才判没过。只批题面实际问到的内容，题面没引出来的要点不扣分。
 2. **宽容写法差异**：笔误、等价写法、与课程约定不同但前后自洽的回答都判过，在 `lead` 里附一行提醒即可。笔误指同一份回答里别处写对的符号、下标或因子小错。
 3. **结论短、讲解准**：
-   - `lead`：结论先行，不超过 5 行。
+   - `lead`：一句结论。
    - `why`：讲解不超过 8 行，说明错在哪、为什么，并引用任务里的材料原文 `quote` 讲清正确理解。
 4. **漏洞一句话**：判错时必须填 `miss`，用一句话说清错在哪，脚本会直接把它记进课题的 `gaps.md`。
 5. **订正换问法**：非复验题判错或 `need` 为 `fix` 时必须附 `fix` 订正题，换一个角度或问法检验同一核心点，不能只把原题改个数字。复验题和 `grade_fix` 不出订正题。
@@ -56,7 +58,7 @@ disable-model-invocation: true
 学生想拍照或直接在对话里答简答或简答订正题时，会在对话里发来照片或文字，通常带上 `D-041` 这样的概念编号：
 
 1. 照片里只要有字看不清、下标模糊或符号拿不准，先在对话里向学生问清楚，确认无误再提交。
-2. 运行 `python3 "{arc-dashboard 路径}/scripts/arc.py" quiz said D-041`，标准输入传 `{"text":"认出来的内容","photo":true}`，文字作答传 `false`。学生没写编号且当前只剩一道简答没答时，可以省略编号参数。命令支持可选的 `--topic 课题`，几门课都有没做完的问答时要带上。
+2. 运行 `arc.py quiz said D-041`，标准输入传 `{"text":"认出来的内容","photo":true}`，文字作答传 `false`。学生没写编号且当前只剩一道简答没答时，可以省略编号参数。命令支持可选的 `--topic 课题`，几门课都有没做完的问答时要带上。
 3. 订正题是简答时同样用 `quiz said` 记。原题提交成功后只回一句「D-041 收下了」，绝不在对话里说对错或给提示，等本组一起批改。订正交了以后可以马上批，结论仍在网页里看。
 4. 脚本退出码为 `1` 时，按标准错误如实转告学生具体原因（比如这道题已在网页或对话交过、多门课都有简答需指定 `--topic`，或找不到唯一未答简答），不覆盖已有作答。
 

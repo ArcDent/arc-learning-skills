@@ -18,8 +18,6 @@ arc-materials → arc-distill → ┬ arc-concept-quiz 网页概念问答
 
 ## 使用场景
 
-按流程位置写死。
-
 | skill | 什么时候用 |
 |---|---|
 | arc-materials | 拿到新材料想入库时，常见 PDF、讲义、图片、EPUB |

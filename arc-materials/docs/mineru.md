@@ -10,7 +10,7 @@ token 在 .local/mineru-token，600 权限，git 忽略。缺失或失效时先�
 
 1. 确认批次：列文件清单、各文件页数和总页数，用户同意才上传。
 2. `uv run scripts/mineru_run.py 源文件 [更多文件]`
-3. `uv run scripts/rebuild_md.py xx_content_list.json --topic 课题 --source 路径 --hash 16位 --out 课题夹/notes/日期-短名.md`。页锚点、标题、公式归一化、图片拷贝、frontmatter 自动生成，写盘前自动过 audit。`--spot` 写实际抽查过的页码和内容。fidelity 记 ocr。
+3. `uv run scripts/rebuild_md.py xx_content_list.json --topic 课题 --source 路径 --hash 16位 --out 课题/notes/日期-短名.md`。页锚点、标题、公式归一化、图片拷贝、frontmatter 自动生成，写盘前自动过 audit。`--spot` 写实际抽查过的页码和内容。fidelity 记 ocr。
 
 ## 限制
 

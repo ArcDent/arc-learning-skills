@@ -29,13 +29,13 @@
 
 ### 第 1 轮：摸底
 
-开局运行 `python3 {arc-dashboard 路径}/scripts/arc.py drill start` 建局，在对话里提问：
+开局运行 `arc.py drill start` 建局，在对话里提问：
 
 **助手**：这题求什么、已知什么、哪个词是关键条件？再说说你打算怎么入手，联想到什么方法或公式。没思路就说「没思路，卡在读题」。
 
 **学生**：求谐振子基态能量，关键条件是不确定度关系。想不出来，只感觉跟 $\Delta E\,\Delta t$ 有关。
 
-先运行 `python3 {arc-dashboard 路径}/scripts/arc.py drill add <id>` 只记 `answer`，写好计划文件后，再在对话里回话并调用 `drill add <id>` 记下摸底结论、`steps: 2`、`fold` 和第 1 步问题：
+先运行 `arc.py drill add <id>` 只记 `answer`，写好计划文件后，再在对话里回话并调用 `drill add <id>` 记下摸底结论、`steps: 2`、`fold` 和第 1 步问题：
 
 **助手**：摸底结论如下：
 - 可用联想：无

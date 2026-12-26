@@ -49,7 +49,6 @@ def _latex_issues(math: str, where: str) -> list[str]:
 def audit_text(text: str, base_dir: pathlib.Path, allow_anchor_gaps: bool = False) -> list[str]:
     issues: list[str] = []
 
-    # 1. frontmatter 七字段
     m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     if not m:
         issues.append("frontmatter 缺失或格式不对（应 --- 包裹）")
@@ -77,8 +76,8 @@ def audit_text(text: str, base_dir: pathlib.Path, allow_anchor_gaps: bool = Fals
 
     body = text[m.end():] if m else text
 
-    # 2. 页锚点，有锚点才查，DOCX 产物无锚点属正常
-    #    默认从 1 起连续，pdf2md 路线合法丢空白页时用 --allow-anchor-gaps 只查单调递增
+    # 页锚点，有锚点才查，DOCX 产物无锚点属正常
+    # 默认从 1 起连续，pdf2md 路线合法丢空白页时用 --allow-anchor-gaps 只查单调递增
     for pattern, label in ((PAGE_ANCHOR, "<!-- p.N -->"), (SLIDE_ANCHOR, "## 第 N 页")):
         nums = [int(x) for x in pattern.findall(body)]
         if not nums:
@@ -88,14 +87,12 @@ def audit_text(text: str, base_dir: pathlib.Path, allow_anchor_gaps: bool = Fals
         elif not allow_anchor_gaps and nums != list(range(1, len(nums) + 1)):
             issues.append(f"{label} 不连续或未从 1 起: {nums[:8]}…")
 
-    # 3. 图片引用存在
     refs = IMG_REF.findall(body)
     for ref in refs:
         target = base_dir / ref
         if not target.exists():
             issues.append(f"图片引用不存在: {ref}")
 
-    # 4. $ 与 $$ 配对
     for i, line in enumerate(text.splitlines(), 1):
         residue = line.replace("$$", "")
         if residue.count("$") % 2:
@@ -103,7 +100,7 @@ def audit_text(text: str, base_dir: pathlib.Path, allow_anchor_gaps: bool = Fals
     if text.count("$$") % 2:
         issues.append("$$ 块定界符不成对")
 
-    # 5. LaTeX 结构，look-ahead 排除 \rightarrow 类误报
+    # LaTeX 结构，look-ahead 排除 \rightarrow 类误报
     def line_of(idx: int) -> int:
         return body[:idx].count("\n") + 1
 
@@ -112,7 +109,7 @@ def audit_text(text: str, base_dir: pathlib.Path, allow_anchor_gaps: bool = Fals
     for span_m in INLINE_MATH.finditer(body):
         issues += _latex_issues(span_m.group(1), f"正文行 {line_of(span_m.start())} 的行内公式")
 
-    # 6. 拆散函数名残留，跳过转写说明引用块和注释行
+    # 拆散函数名残留，跳过转写说明引用块和注释行
     for i, line in enumerate(text.splitlines(), 1):
         if line.startswith(">") or line.lstrip().startswith("<!--"):
             continue

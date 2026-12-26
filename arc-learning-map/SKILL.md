@@ -12,18 +12,18 @@ disable-model-invocation: true
 
 ## 铁律
 
-1. **仅手动调用**：arc 系列每个 skill 的 frontmatter 都带 `disable-model-invocation: true`，同时配有 `agents/openai.yaml` 关闭隐式触发，只能由用户点名启动（Claude Code 和 AGY 用 `/<skill名>`，Codex 用 `$<skill名>`），skill 之间也不互相调用。输出地图后即停。用户问「该用哪个」也只指路，不替用户启动任何 arc skill。
+1. **仅手动调用**：arc 系列每个 skill 都关了自动触发，只能由用户点名启动，skill 之间也不互相调用。输出地图后即停。用户问「该用哪个」也只指路，不替用户启动任何 arc skill。
 2. **只输出不写文件**：地图只在对话里输出，不写任何文件。
 3. **不读学习数据**：不碰 `concepts.md`、`drills/`、各 index 等学习记录。地图是纯静态知识，不给「你现在学到哪」的判断。
 
 ## 数据源
 
-- 静态骨架：流程图、使用场景映射、易混区别都见 `assets/skeleton.md`，仅流程或易混关系变化时更新。
-- 职责：按前缀通配扫本 skill 所在目录（由当前客户端提供的 `SKILL.md` 路径确定）的同级 `../arc-*/SKILL.md`，不写死名单，读 frontmatter 的 `description`。全局、项目级哪种装法都适用，装了几个就列几个。缺 description 就标「未写明」，不编。
+- 静态骨架：流程图、使用场景映射、易混区别都见 `assets/skeleton.md`。
+- 职责：按前缀通配扫本 skill 所在目录（由当前客户端提供的 `SKILL.md` 路径确定）的同级 `../arc-*/SKILL.md`，不写死名单，读 frontmatter 的 `description`，装了几个就列几个。缺 description 就标「未写明」，不编。
 
 ## 输出格式
 
-输出中的调用前缀按当前所处客户端给出：Claude Code 和 AGY 用 `/`，Codex 用 `$`。
+调用前缀按当前客户端给出：Claude Code 和 AGY 用 `/`，Codex 用 `$`。
 
 1. 标题 `# arc 系列学习地图`，先贴 `assets/skeleton.md` 的流程图与支线说明。
 2. 各 skill 速查：按流程顺序逐个输出代码块，learning-map 收尾，其使用场景标「未写明」：
