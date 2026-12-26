@@ -8,12 +8,12 @@ disable-model-invocation: true
 
 > 核心信条：**地图只负责指路，不替人上路。**
 
-给用户自己看的 arc 系列速查表：每个 skill 干什么、怎么点名调用、当前环节该用哪个。输出到对话即止，不落盘。
+给用户自己看的 arc 系列速查表：每个 skill 干什么、怎么点名调用、当前环节该用哪个。
 
 ## 铁律
 
-1. **仅手动调用**：arc 系列每个 skill 的 frontmatter 都带 `disable-model-invocation: true`，只能由用户用 `/<skill名>` 点名启动，skill 之间也不互相调用。输出地图后即停；用户问「该用哪个」也只指路，不替用户启动任何 arc skill。
-2. **只输出不落盘**：地图只在对话里输出，不写任何文件。
+1. **仅手动调用**：arc 系列每个 skill 的 frontmatter 都带 `disable-model-invocation: true`，只能由用户用 `/<skill名>` 点名启动，skill 之间也不互相调用。输出地图后即停。用户问「该用哪个」也只指路，不替用户启动任何 arc skill。
+2. **只输出不写文件**：地图只在对话里输出，不写任何文件。
 3. **不读学习数据**：不碰 `concepts.md`、`drills/`、各 index 等学习记录。地图是纯静态知识，不给「你现在学到哪」的判断。
 
 ## 数据源
@@ -22,8 +22,6 @@ disable-model-invocation: true
 - 职责：按前缀通配扫本 skill 目录（启动时给出的 Base directory）的同级 `../arc-*/SKILL.md`，不写死名单，读 frontmatter 的 `description`。全局、项目级哪种装法都适用，装了几个就列几个。缺 description 就标「未写明」，不编。
 
 ## 输出格式
-
-每次触发都按下面的格式现做。
 
 1. 标题 `# arc 系列学习地图`，先贴 `assets/skeleton.md` 的流程图与支线说明。
 2. 各 skill 速查：按流程顺序逐个输出代码块，learning-map 收尾，其使用场景标「未写明」：
