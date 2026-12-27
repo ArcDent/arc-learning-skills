@@ -193,7 +193,7 @@
   /* ---------- 只在样式稿里有：演示状态 ---------- */
   var DEMO = [
     ["今天页", [["t:normal", "有没做完的"], ["t:fix", "有要订正的"], ["t:grading", "只剩等批改的"], ["t:none", "没有没做完的"], ["t:first", "第一次打开"], ["t:rest", "今天做完了"], ["t:empty", "还没有概念"], ["t:load", "加载中"], ["t:bad", "有一行读不了"]]],
-    ["Claude 和服务", [["c:on", "在线"], ["c:busy", "正在批"], ["c:slow", "45 秒没进展"], ["c:off", "会话关了"], ["c:down", "服务停了"], ["c:lost", "交的时候断了"], ["c:moved", "服务重开过"], ["c:dup", "另一页交过了"]]],
+    ["Claude 和服务", [["c:on", "在线"], ["c:busy", "正在批"], ["c:slow", "45 秒没进展"], ["c:wait", "等待连接"], ["c:off", "会话关了"], ["c:down", "服务停了"], ["c:lost", "交的时候断了"], ["c:moved", "服务重开过"], ["c:dup", "另一页交过了"]]],
     ["问答", [["q:start", "开场卡"], ["q:ask", "重新做这一组"], ["q:eight", "8 个概念的进度"], ["q:wrong", "公式写错"], ["q:essay", "简答题"], ["q:said", "简答在对话里答了"]]],
     ["对局", [["d:turn", "轮到你答"], ["d:wait", "Claude 在看"], ["d:list", "全部对局"], ["d:none", "没有在做的"], ["d:pass", "刚通关"]]],
     ["练习、漏洞、概念", [["p:empty", "没有练习题"], ["p:err", "出题失败"], ["g:empty", "没有漏洞"], ["k:none", "搜不到"]]]
@@ -208,7 +208,7 @@
     var a = k[0], v = k.slice(2), wait = function (f) { setTimeout(f, 80); };
     if (a === "t") { TV = v; to("today"); }
     if (a === "c") {
-      A.strip(null); A.conn({ on: "on", busy: "busy", slow: "slow", off: "off", down: "down" }[v] || "on", 2);
+      A.strip(null); A.conn({ on: "on", busy: "busy", slow: "slow", wait: "wait", off: "off", down: "down" }[v] || "on", 2);
       if (v === "off") A.strip("wait", "unlink", "Claude 会话关了，答案已存好。回 Claude 运行 <code>/arc-dashboard</code> 后接着批。", "复制命令", 'data-copy="/arc-dashboard"');
       if (v === "down") A.strip("bad", "unlink", "服务停了，还没交出去。字存在这个浏览器里，回 Claude 运行 <code>/arc-dashboard</code> 重开。", "复制命令", 'data-copy="/arc-dashboard"');
       if (v === "lost") A.strip("bad", "pending", "不确定有没有交上，正在核对。先别重交，你写的字还在。");

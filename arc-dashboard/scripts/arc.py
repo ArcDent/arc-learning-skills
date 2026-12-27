@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import arc_server as server
-from arc_core import ARC, Error, WaiterReplaced, check, detect_client, dumps, locked, owner_matches, topics
+from arc_core import ARC, Error, WaiterReplaced, check, check_formulas, detect_client, dumps, locked, owner_matches, topics
 
 
 class Parser(argparse.ArgumentParser):
@@ -61,6 +61,8 @@ def receive(root, wait, caller=None):
     caller_ppid = os.getppid() if wait and os.name != 'nt' else None
     while True:
         with locked(root) as db:
+            if not first and not owner_matches(db.local('owner'), caller):
+                raise WaiterReplaced
             owner = db.check_owner(caller)
             if wait:
                 if first:
@@ -74,7 +76,7 @@ def receive(root, wait, caller=None):
                     raise WaiterReplaced
                 if caller_ppid is not None and os.getppid() != caller_ppid:
                     if waiter.get('wid') == wid:
-                        db.save('waiter', {})
+                        db.save('waiter', dict(beat=0))
                     print('启动等待命令的会话已结束', file=sys.stderr)
                     return 5
                 if not server.running(db):
@@ -112,6 +114,8 @@ def run(a):
             except ValueError as e:
                 raise Error('请从标准输入传入完整的 JSON') from e
             check(isinstance(data, dict), '请从标准输入传入一个 JSON 对象')
+            if a.action != 'said':
+                check_formulas({k: v for k, v in data.items() if a.cmd != 'drill' or k != 'answer'})
         if a.cmd == 'status':
             owner = db.local('owner')
             active = [k for k, s in db.sessions.items() if s['st'] not in ('done', 'passed', 'surrendered')]

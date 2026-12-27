@@ -43,7 +43,39 @@ class CliTests(Fixture):
                                       url='http://127.0.0.1:32123/?k=test&p=today'))
         self.assertTrue(self.cli('status', '--client', 'claude', env=signals)['owner_match'])
         self.assertFalse(self.cli('status', '--client', 'claude')['owner_match'])
-        self.cli('take', code=4)
+        self.assertIn('会话标识', self.cli('take', code=2))
+
+    def test_missing_session(self):
+        self.call('save', 'server', SERVER)
+        codex, other = dict(CODEX_THREAD_ID='a'), dict(CODEX_THREAD_ID='b')
+        self.cli('open', '--no-browser', env=codex)
+        self.call('quiz_start', TOPIC, 3)
+        for args in (['take'], ['take', '--client', 'codex']):
+            self.assertIn('exec_command', self.cli(*args, code=2))
+        self.assertIn('停止操作', self.cli('take', env=other, code=4))
+        self.cli('take', '--client', 'claude', code=4)
+        # 重新接管时也没带会话标识，换回带标识的命令仍能领到原来的任务。
+        self.cli('open', '--no-browser', '--client', 'codex')
+        self.assertIn('exec_command', self.cli('take', code=2))
+        job, = self.cli('take', env=codex)['jobs']
+        self.assertIn('exec_command', self.cli('quiz', 'put', job['id'], '--claim', job['claim'], data=questions(job), code=2))
+        self.cli('quiz', 'put', job['id'], '--claim', job['claim'], env=codex, data=questions(job))
+
+    def test_wait_replaced_without_session(self):
+        self.call('save', 'server', SERVER)
+        self.cli('open', '--no-browser')
+        old = subprocess.Popen(ARC + ['wait'], cwd=self.root, env=ENV, stderr=subprocess.PIPE, text=True)
+        try:
+            for _ in range(60):
+                if self.call('local', 'waiter').get('pid') == old.pid:
+                    break
+                time.sleep(.05)
+            self.cli('open', '--no-browser', env=dict(CODEX_THREAD_ID='a'))
+            self.assertIn('停止操作', old.communicate(timeout=5)[1])
+            self.assertEqual(old.returncode, 4)
+        finally:
+            old.kill()
+            old.wait()
 
     def test_switch_clients(self):
         self.call('save', 'server', SERVER)
@@ -372,9 +404,60 @@ for n in range(int(sys.argv[2]), 21, 2):
                 job = db.jobs[jid]
                 job['since'] = (core.datetime.now().astimezone() - core.timedelta(minutes=11)).isoformat()
                 db.save('jobs/' + jid, job)
+                db.save('waiter', dict(beat=core.time.time() - 660))
             self.assertEqual(self.state()['link']['st'], 'off')
             self.cli('stop')
             self.assertFalse(self.cli('status')['server'])
+
+    def test_lost_backslash(self):
+        self.call('save', 'server', SERVER)
+        env = dict(CODEX_THREAD_ID='a')
+        self.cli('open', '--no-browser', env=env)
+        self.call('quiz_start', TOPIC, 1)
+        job, = self.cli('take', env=env)['jobs']
+        put = ('quiz', 'put', job['id'], '--claim', job['claim'])
+        for bad in ('$\x0bec P$', '$-ihbar$', '$-i\nabla$', '$\x0crac12$', '$\theta$', '$|p\rangle$', '$\x08eta$', '$$x\nabla$$'):
+            data = questions(job)
+            data['concepts'][0]['items'][1]['show'] = bad
+            err = self.cli(*put, env=env, data=data, code=1)
+            self.assertIn('concepts[0].items[1].show', err, repr(bad))
+            self.assertIn('反斜杠', err)
+        data = questions(job)
+        data['concepts'][0]['items'][1]['show'] = r'$\hbar\text{ 和 omega}$，$$\begin{aligned}' + '\n' + r'a&=\nabla\end{aligned}$$'
+        self.cli(*put, env=env, data=data)
+        drill = dict(topic=TOPIC, title='求和', source='试卷', problem='算 $\x0crac12$', ask='先做什么')
+        self.assertIn('problem', self.cli('drill', 'start', env=env, data=drill, code=1))
+        sid = self.cli('drill', 'start', env=env, data=dict(drill, problem=r'算 $\frac12$'))['id']
+        # 学生自己写的原话照记，不替他改。
+        self.cli('drill', 'add', sid, env=env, data=dict(answer=dict(text='$ihbar$')))
+        self.assertIn('reply', self.cli('drill', 'add', sid, env=env, data=dict(reply='$ihbar$'), code=1))
+
+    def test_link_before_connect(self):
+        self.call('save', 'server', SERVER)
+        chat = dict(CLAUDE_CODE_SESSION_ID='chat')
+        link = lambda: self.state()['link']['st']
+        later = lambda s: patch('arc_core.time.time', return_value=core.time.time() + s)
+        self.assertEqual(link(), 'wait')
+        self.cli('open', '--no-browser', env=chat)
+        with later(3600):
+            self.assertEqual(link(), 'wait')
+        self.assertIsNone(self.call('take', True, True))
+        self.assertEqual(link(), 'on')
+        with later(20):
+            self.assertEqual(link(), 'off')
+            self.call('quiz_start', TOPIC, 3)
+        with later(30):
+            job, = self.call('take', True, True)['jobs']
+        self.assertEqual(link(), 'busy')
+        # 批了很久才交，刚交完、还没重新等待时也算在线。
+        with core.locked(self.root) as db:
+            db.save('waiter', dict(db.local('waiter'), beat=core.time.time() - 300))
+        self.cli('quiz', 'put', job['id'], '--claim', job['claim'], env=chat, data=questions(job))
+        self.assertEqual(link(), 'on')
+        with later(20):
+            self.assertEqual(link(), 'off')
+        self.cli('open', '--no-browser', env=chat)
+        self.assertEqual(link(), 'wait')
 
     def test_wait_loses_caller(self):
         if os.name == 'nt':

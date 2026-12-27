@@ -6,7 +6,7 @@
 
 - 只监听 `127.0.0.1`。端口按学习仓库的绝对路径算出来，每次相同。被别的程序占了就往后找，最多找 20 个。遇到监听权限拒绝时直接报错，不空试端口。
 - 每次启动换一个随机令牌。`GET /?k=令牌` 校验通过后写 `HttpOnly; SameSite=Strict` 的 cookie，cookie 名里带端口，再跳到 `/`。查询参数 `p` 是要打开的页，`topic` 是课题，跳转后的地址是 `/?topic=课题#页名`。没有有效 cookie 的 `GET /` 返回 403 和一句「请在对话里运行 `<前缀>arc-dashboard` 打开」。读取归属失败时降级用默认前缀 `/` 并照常返回 403，绝不泄露文件路径或内部错误。
-- `GET /health` 只返回 `{"ok":true,"proto":2,"inst":"…"}`，供 `open` 确认存活进程确实是本仓库兼容版本的工作台服务，不更新空闲计时，不返回任何学习数据或凭据。
+- `GET /health` 只返回 `{"ok":true,"proto":3,"inst":"…"}`，供 `open` 确认存活进程确实是本仓库兼容版本的工作台服务，不更新空闲计时，不返回任何学习数据或凭据。
 - 所有 `/api/` 请求都要满足四条：
   - 有效 cookie。
   - `Host` 是 `127.0.0.1:端口` 或 `localhost:端口`。
@@ -73,8 +73,9 @@
 - `client`：当前接管工作台的客户端公开信息（`id`、`label`、`prefix`、`mode`），参与 `rev` 计算，切端时立刻触发网页刷新文案与复制命令。仓库尚无 `owner.json` 时默认为 `claude`。绝不下发 `session`、`generation` 等内部字段。`batches[].items[].cmd` 按 `client.prefix` 生成（Claude 和 AGY 为 `/arc-socratic-drill …`，Codex 为 `$arc-socratic-drill …`）。
 - `link` 含 `st`、`n`、`since`、`mode`、`pending`、`stale`。`same` 响应只有 `ok`、`same`、`now`、`link` 四个顶层键。`st` 的取值：
   - `busy`：有任务被取走还没做完，并且 10 分钟内有进展。`n` 是剩余题数，`since` 取「取走时刻」和「最近一次有进展的时刻」里较晚的。
-  - `on`：`mode` 为 `auto` 且有等待命令在等（15 秒内有心跳）。
-  - `off`：`mode` 为 `auto` 且既不忙也没有近期心跳。
+  - `on`：`mode` 为 `auto`，15 秒内有心跳，或者刚交过任务。
+  - `wait`：`mode` 为 `auto`，打开工作台后等待命令还没来过第一次心跳，网页显示「等待连接」。
+  - `off`：`mode` 为 `auto`，来过心跳，但超过 15 秒既没有心跳，任务也没有进展。
   - `manual`：`mode` 为 `manual` 且不忙。
 - `link.st` 为 `manual` 时：
   - `pending` 是待领取的 `new` 任务数，`stale` 是超过 10 分钟无进展的 `taken` 任务数。两者用来区分「手动空闲」「已交好，等回对话说继续」和「处理超时，回对话说继续恢复」。

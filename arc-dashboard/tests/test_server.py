@@ -31,7 +31,9 @@ class ServerTests(Fixture):
         a.settimeout(3)
         self.server.process_request(b, ('127.0.0.1', 10000))
         try:
-            conn.request('GET' if data is None else 'POST', path, None if data is None else json.dumps(data),
+            # 自己指定长度的请求不发正文，服务一看长度就断开，再发会偶尔报管道断开。
+            body = None if data is None or 'Content-Length' in (headers or {}) else json.dumps(data)
+            conn.request('GET' if data is None else 'POST', path, body,
                          {**self.headers, **(headers or {})})
             response = conn.getresponse()
             body = response.read().decode()
@@ -100,7 +102,7 @@ class ServerTests(Fixture):
     def test_health_and_probe(self):
         r, body = self.request('/health', headers={'Cookie': '', 'X-Arc': ''})
         self.assertEqual(r.status, 200)
-        self.assertEqual(body, dict(ok=True, proto=2, inst=self.server.inst))
+        self.assertEqual(body, dict(ok=True, proto=3, inst=self.server.inst))
         self.assertEqual(self.request('/health', headers={'Host': 'other'})[0].status, 400)
         for inst in (self.server.inst, 'other'):
             a, b = socket.socketpair()
@@ -171,14 +173,14 @@ class ServerTests(Fixture):
             self.call('save', 'server', self.info)
             return Mock(pid=os.getpid())
 
-        for proto in (1, 2):
+        for proto in (2, 3):
             owner = self.call('claim_owner', core.detect_client('claude', {}))
             self.call('save', 'server', dict(self.info, proto=proto, inst='old'))
             with patch.object(arc_server, 'probe', return_value=False) as probe, patch('time.sleep'), \
                     patch.object(arc_server, 'stop', wraps=arc_server.stop) as stop, patch('subprocess.Popen', start):
                 result = arc_server.open_page(self.root, 'quiz', TOPIC, True, core.detect_client('codex', {}))
-            self.assertEqual(stop.call_count, int(proto == 1))
-            self.assertEqual(probe.call_count, int(proto == 2))
+            self.assertEqual(stop.call_count, int(proto == 2))
+            self.assertEqual(probe.call_count, int(proto == 3))
             self.assertTrue(result['started'])
             self.assertEqual(result['client'], 'codex')
 
@@ -283,7 +285,7 @@ class ServerTests(Fixture):
             info = self.call('local', 'server')
             tokens.append(info['token'])
             self.assertEqual(info['port'], ports[-1])
-            self.assertEqual((info['proto'], info['inst']), (2, self.server.inst))
+            self.assertEqual((info['proto'], info['inst']), (3, self.server.inst))
             self.assertRegex(info['inst'], r'^[0-9a-f]{16}$')
             self.assertEqual((self.root / '.local/arc/server.json').stat().st_mode & 0o777, 0o600)
             self.assertFalse(arc_server.open_page(self.root, 'quiz', TOPIC, True)['started'])

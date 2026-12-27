@@ -8,7 +8,7 @@
 
   /* ---------- 公式、图标 ---------- */
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  function tex(s, block) { return katex.renderToString(s, { displayMode: !!block, throwOnError: false }); }
+  function tex(s, block, raw) { try { return katex.renderToString(s, { displayMode: !!block, throwOnError: true, strict: false }); } catch (e) { return esc(raw != null ? raw : s); } }
   function rich(s) {
     return String(s).split(/(\$\$[^$]+\$\$|\$[^$]+\$)/).map(function (p) {
       if (/^\$\$/.test(p)) return '<span class="eq">' + tex(p.slice(2, -2), true) + "</span>";
@@ -17,13 +17,26 @@
     }).join("");
   }
   /* 学生直接写 (n+1/2)hbar/(m omega) 这种，预览里排成公式 */
+  var GREEK = "alpha|beta|gamma|delta|epsilon|zeta|eta|theta|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|chi|psi|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega";
+  function toTex(t) {
+    /* 根号先换成一个占位字符，后面排分式和上标时就能当成一个字母 */
+    var roots = [], A = "\\w.\\ue000-\\uf8ff", W = "[" + A + "]+(?:[\\^_]\\{[^{}]*\\}[" + A + "]*)*", M = "(?:[ " + A + "]|[\\^_]\\{[^{}]*\\})*", G = "\\(([^()]*)\\)", D = "(?:" + G + "|(" + W + ")(?![" + A + "({^]))";
+    return t.replace(/sqrt\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, function (_, x) { roots.push("\\sqrt{" + toTex(x) + "}"); return String.fromCharCode(0xdfff + roots.length); })
+      .replace(/\^\(([^()]*)\)/g, "^{$1}").replace(new RegExp("([\\^_])(-?(?:\\d+(?:\\.\\d+)?|[\\ue000-\\uf8ff]|(?:hbar|omega|" + GREEK + "|[a-zA-Z])(?![a-zA-Z])))", "g"), "$1{$2}")
+      .replace(new RegExp("(^|[^a-zA-Z])" + G + "\\/" + D, "g"), function (_, a, n, d, w) { return a + "\\dfrac{" + n + "}{" + (d == null ? w : d) + "}"; })
+      .replace(new RegExp("(" + M + "(?:hbar|pi)" + M + "|" + W + ")\\/" + D, "g"), function (_, n, d, w) { return "\\dfrac{" + n + "}{" + (d == null ? w : d) + "}"; })
+      .replace(/hbar/g, "\\hbar ").replace(/omega/g, "\\omega ").replace(new RegExp("(^|[^a-zA-Z\\\\])(" + GREEK + ")(?![a-zA-Z])", "g"), "$1\\$2 ")
+      .replace(/[\ue000-\uf8ff]/g, function (c) { return roots[c.charCodeAt(0) - 0xe000] || c; });
+  }
   function plainTex(s) {
-    var t = s.trim(); if (!t) return "";
-    if (/\$/.test(t)) return rich(t);
-    if (/[\u4e00-\u9fff]/.test(t)) return esc(t);
-    t = t.replace(/\(([^()]*)\)\/\(([^()]*)\)/g, "\\dfrac{$1}{$2}").replace(/([\w^ ]*(?:hbar|pi)[\w^ ]*|\w+)\/\(([^()]*)\)/g, "\\dfrac{$1}{$2}").replace(/(\w+)\/(\w+)/g, "\\dfrac{$1}{$2}")
-      .replace(/hbar/g, "\\hbar ").replace(/omega/g, "\\omega ").replace(/\bpi/g, "\\pi ").replace(/\(/g, "\\left(").replace(/\)/g, "\\right)");
-    return tex(t);
+    var t = String(s == null ? "" : s).trim(); if (!t) return "";
+    if (/\$/.test(t)) return rich(t); if (t.length > 200 || /[\u4e00-\u9fff]/.test(t)) return esc(t);
+    return tex(/\\/.test(t) ? t : toTex(t).replace(/\(/g, "\\left(").replace(/\)/g, "\\right)"), false, t);
+  }
+  /* 没有公式可排，或者排不出来，就不把原文再显示一遍 */
+  function texPreview(s) {
+    var t = String(s == null ? "" : s).trim(), h = plainTex(t);
+    return h === esc(t) || (!/[$\\^_]/.test(t) && toTex(t) === t) ? "" : h;
   }
   var P = {
     untested: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/>', pending: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.6V8l2.4 1.6"/>',
@@ -144,7 +157,7 @@
   function row(by, who, html) { return '<div class="row" data-by="' + by + '"><div class="who">' + who + '</div><div class="txt">' + html + "</div></div>"; }
   /* 填空一行带预览；简答只有一个框，写多了自己变高 */
   function pad(id, rows, draft, ph, tip) {
-    return '<div class="field"><textarea id="' + id + '" name="' + id + '" rows="' + rows + '" aria-label="回答" placeholder="' + esc(ph || "") + '">' + esc(draft || "") + '</textarea><div class="prow">' + (tip ? '<p class="fine tip">' + tip + "</p>" : '<div class="pre" aria-live="off">' + plainTex(draft || "") + "</div>") + '<span class="saved">' + savedText() + "</span></div></div>";
+    return '<div class="field"><textarea id="' + id + '" name="' + id + '" rows="' + rows + '" aria-label="回答" placeholder="' + esc(ph || "") + '">' + esc(draft || "") + '</textarea><div class="prow">' + (tip ? '<p class="fine tip">' + tip + "</p>" : '<div class="pre" aria-live="off">' + texPreview(draft || "") + "</div>") + '<span class="saved">' + savedText() + "</span></div></div>";
   }
   function savedText() { return C.st === "down" ? icon("pending") + "未同步，字在这个浏览器里" : "已存"; }
   /* 括号没配上时说明是第几个字符，不改内容 */
@@ -211,9 +224,14 @@
   }
   function starBtn(c) { var on = !!S.star[c.id]; return '<button class="star" type="button" aria-pressed="' + on + '" data-star="' + c.id + '">' + icon("star", on ? "solid" : "") + "<span>" + (on ? "重点" : "标为重点") + "</span></button>"; }
   function sumRows(c) {
-    var a = S.ans[c.id + 0], q = c.qs[0], h = "";
+    var a = S.ans[c.id + 0], h = "";
     if (a && a.pick == null) a = null;
-    if (a) h += row("cmp", "选择题", '<div class="cmp">' + (a.ok ? "" : '<span class="mark bad">' + icon("cross") + "你选的</span><span>" + rich(q.opts[a.pick]) + "</span>") + '<span class="mark ok">' + icon("check") + (a.ok ? "答对了" : "正确的") + "</span><span>" + rich(q.opts[q.answer]) + "</span></div>");
+    c.qs.forEach(function (q, i) {
+      var x = S.ans[c.id + i], good = function (t) { return '<span class="mark ok">' + icon("check") + t + "</span>"; }; if (!x) return;
+      var got = q.type === "choice" && x.pick != null ? (x.ok ? "" : '<span class="mark bad">' + icon("cross") + "你选的</span><span>" + rich(q.opts[x.pick]) + "</span>") + good(x.ok ? "答对了" : "正确的") + "<span>" + rich(q.opts[q.answer]) + "</span>"
+        : q.type === "fill" && x.ok && x.text ? good("答对了") + "<span>" + plainTex(x.text) + "</span>" : "";
+      if (got) h += row("cmp", q.label + "题", '<div class="cmp"><div class="cq">' + rich(q.stem) + "</div>" + got + "</div>");
+    });
     return h + row("claude", "Claude", '<p class="verdict">' + rich(a && a.ok && c.id === "D-036" ? "抓住了关键，刚好取到下限。" : c.verdict) + '</p><p class="why">' + rich(c.why) + "</p>") + row("src", "原文", '<div class="def">' + rich(c.def) + '</div><p class="fine">' + c.src + "</p>");
   }
   function summary(c) {
@@ -345,14 +363,14 @@
   function tick() { $$(".tick").forEach(function (t) { var s = Math.max(1, Math.floor((Date.now() - t.dataset.since) / 1000)); t.textContent = t.textContent.replace(/\d+ 秒/, s + " 秒"); }); }
   setInterval(tick, 500);
   function grow(t) { if (t.rows < 2) return; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
-  function preview(t) { var p = $(".pre", t.closest(".field")); grow(t); var bad = wrongAt(t.value); if (p) p.innerHTML = bad ? '<span class="wrong">' + esc(t.value.slice(0, bad - 1)) + "<mark>" + esc(t.value[bad - 1]) + "</mark>" + esc(t.value.slice(bad)) + '</span><span class="fine">第 ' + bad + " 个字符的括号没配上</span>" : plainTex(t.value); if (t.id === "ans") mainBtn(); }
+  function preview(t) { var p = $(".pre", t.closest(".field")); grow(t); var bad = wrongAt(t.value); if (p) p.innerHTML = bad ? '<span class="wrong">' + esc(t.value.slice(0, bad - 1)) + "<mark>" + esc(t.value[bad - 1]) + "</mark>" + esc(t.value.slice(bad)) + '</span><span class="fine">第 ' + bad + " 个字符的括号没配上</span>" : texPreview(t.value); if (t.id === "ans") mainBtn(); }
 
   /* 连接状态：on 在线，busy 正在批，slow 45 秒没进展，off 会话关了，down 服务停了 */
   var C = { st: "on", n: 0, since: 0 };
   function conn(st, n) {
     if (st !== C.st) C.since = Date.now(); C.st = st; C.n = n || 0; var b = $(".conn"); b.dataset.st = st;
-    var text = { on: "Claude 在线", busy: '<b class="tick" data-since="' + C.since + '">' + C.n + " 题，1 秒</b>", slow: '<b class="tick" data-since="' + (C.since - 46000) + '">看一眼 Claude 窗口，46 秒</b>', off: "Claude 会话关了", down: "服务停了" }[st];
-    b.innerHTML = icon(st === "busy" || st === "slow" ? "pending" : st === "on" ? "link" : "unlink") + "<span>" + text + "</span>"; $$(".saved").forEach(function (x) { x.innerHTML = savedText(); x.classList.toggle("un", st === "down"); }); tick(); moveInk(); live();
+    var text = { on: "Claude 在线", busy: '<b class="tick" data-since="' + C.since + '">' + C.n + " 题，1 秒</b>", slow: '<b class="tick" data-since="' + (C.since - 46000) + '">看一眼 Claude 窗口，46 秒</b>', wait: "等待连接", off: "Claude 会话关了", down: "服务停了" }[st];
+    b.innerHTML = icon(st === "wait" || st === "busy" || st === "slow" ? "pending" : st === "on" ? "link" : "unlink") + "<span>" + text + "</span>"; $$(".saved").forEach(function (x) { x.innerHTML = savedText(); x.classList.toggle("un", st === "down"); }); tick(); moveInk(); live();
   }
   function strip(kind, icn, text, act, attr) { var s = $(".strip"); s.hidden = !kind; if (kind) { s.dataset.kind = kind; s.innerHTML = icon(icn) + "<p>" + text + "</p>" + (act ? btn("s sm", act, "", attr) : ""); } moveInk(); }
   function note(tab, text) {
@@ -369,7 +387,7 @@
   }
   function connMenu() {
     var cmd = '<div class="cmd"><code>/arc-dashboard</code>' + btn("s sm", "复制", "", 'data-copy="/arc-dashboard"') + "</div>";
-    pop($(".connbox"), { on: "<p>Claude 在线，没有在批的题。</p>", busy: '<p class="tick" data-since="' + C.since + '">正在批 ' + C.n + ' 题，已等 1 秒</p><p class="fine">可以先去做别的，批完会在页签上提醒。</p>', slow: '<p>45 秒没有进展。看一眼 Claude 窗口，它可能在等你确认权限。</p>', off: "<p>答案都存好了。回 Claude 运行这条命令，会接着批。</p>" + cmd, down: "<p>本机服务停了。字存在这个浏览器里，回 Claude 运行这条命令重开。</p>" + cmd }[C.st]);
+    pop($(".connbox"), { on: "<p>Claude 在线，没有在批的题。</p>", busy: '<p class="tick" data-since="' + C.since + '">正在批 ' + C.n + ' 题，已等 1 秒</p><p class="fine">可以先去做别的，批完会在页签上提醒。</p>', slow: '<p>45 秒没有进展。看一眼 Claude 窗口，它可能在等你确认权限。</p>', wait: '<p>Claude 还没连上，一般几秒就好。</p><p class="fine">一直没连上，就回 Claude 运行这条命令。</p>' + cmd, off: "<p>答案都存好了。回 Claude 运行这条命令，会接着批。</p>" + cmd, down: "<p>本机服务停了。字存在这个浏览器里，回 Claude 运行这条命令重开。</p>" + cmd }[C.st]);
   }
   function topicMenu() { pop($(".topicbox"), D.topics.map(function (t, i) { return '<button type="button" class="mi" aria-pressed="' + (i === 0) + '"><span>' + t[0] + "</span>" + (t[2] ? '<i class="spot" title="有没做完的"></i>' : "") + '<i class="lead"></i><small><b class="num2">' + t[1] + "</b> 个概念</small></button>"; }).join("")); }
 

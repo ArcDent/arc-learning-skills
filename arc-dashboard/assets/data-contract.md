@@ -32,7 +32,7 @@
 | `jobs/<id>.json` | 要当前工具做的事，见 `commands.md` |
 | `backups/` | markdown 被手改过时，覆盖前的原文件 |
 | `owner.json` | 当前接管工作台的客户端身份、接单模式、会话摘要、代际号与接管时刻，权限 600 |
-| `waiter.json` | 等待命令的进程号、实例编号、代际号与心跳 |
+| `waiter.json` | 等待命令的进程号、实例编号、代际号与心跳。领走任务后只留心跳，没有心跳表示还没连上过 |
 | `links.json` | 漏洞和针对它出的题怎么对应，改写漏洞描述时一起改 |
 
 进行中以 `sessions/` 为准，每次变化同时写出对应的 markdown。做完以后以 markdown 为准。markdown 和上次写出的不一样，说明被手改过：先备份再写，并在 `state.errors` 里提示备份位置。写文件先写临时文件再改名。
@@ -246,11 +246,12 @@
 - **只有 `open` 改归属**：
   - 先核实运行中的服务属于本仓库且协议版本一致。旧版本，或进程号被非工作台进程占用时，先清理再重起。启动失败绝不撤销原归属。
   - 确认服务可用后，在仓库锁内更新 `owner.json`。
-  - 调用方与现有 `owner` 相同（`client` 与 `session` 都一致，且 `session` 非空）时，视为同一会话切页，`generation`、现有 `waiter` 和进行中的任务都不变。
+  - 调用方与现有 `owner` 相同（`client` 与 `session` 都一致，且 `session` 非空）时，视为同一会话切页，`generation`、还在跑的 `waiter` 和进行中的任务都不变。`waiter` 已经不在时清空，网页重新显示「等待连接」。
   - 不同时，递增 `generation`、写新 `owner.json`、清空 `waiter.json`，并把上一代未完成的 `taken` 任务收回成 `new`。收回时清掉旧的 `gen`、`by`、`claim`，保留编号、创建时间、已批进度和已完成题数。
 - **领取凭据与归属校验**，仓库存在 `owner.json` 时在锁内做：
   - `wait`、`take` 先核对调用方是否匹配当前 `owner`，不匹配直接退出码 4。是接管者但模式为 `manual` 又调用了 `wait` 的，退出码 2。
   - 领取时为每条任务签发随机 `claim` 凭据，写进任务文件并附在返回的 `jobs[]` 里，不进入网页 `state` 或 `export`。
   - `quiz put`、`quiz grade`、`problems put`、`problems progress`、`problems done`、`fail` 核对调用方匹配当前 `owner`。任务仍未完成（`st != 'done'`）时，还要求 `st == 'taken'`、任务 `gen == owner.generation`、`--claim` 与任务当前 `claim` 一致。不匹配一律退出码 4。
+  - 上面两类命令里，调用方没带 `session`，并且没认出客户端或认出的就是 `owner.client` 时，分不清是接管者还是别的对话，改报退出码 2，提示换工具重跑。Codex 的 `exec_command` 带 `CODEX_THREAD_ID`，`js` 不带。`owner.client` 为 `agent` 时不适用，后台 `wait` 运行中途被接管仍是退出码 4。
   - 已完成或不存在的任务交由业务校验，返回退出码 1。
 - 仓库尚无 `owner.json` 时（离线使用或旧测试），保持原有无归属兼容行为，不要求 `--claim`。`drill start`/`drill add`/`drill show`、`quiz said`、`status`、`export` 不改归属，也不因跨对话而阻断离线对局或发照片。

@@ -262,6 +262,11 @@ class Store:
     def check_owner(self, caller, jid=None, claim=None):
         owner = self.local('owner')
         if not owner_matches(owner, caller):
+            client, caller = owner.get('client'), caller or {}
+            check(client not in SESSION_VARS or caller.get('session') or caller.get('client', client) != client,
+                  f'这条命令没带会话标识，认不出你是不是当前接管工作台的 {CLIENTS.get(client, {}).get("label")}。'
+                  f'如果是，换成读得到 {SESSION_VARS.get(client)} 的命令行工具重跑，Codex 用 exec_command，不用 js。'
+                  '如果不是，说明工作台已被接管，请停止操作', 'usage')
             raise WaiterReplaced
         if owner and jid is not None:
             j = self.jobs.get(jid)
@@ -524,7 +529,7 @@ class Store:
                            [self.local('submission').get('time', 0)])
                 if time.time() - last < 1:
                     ready = []
-            self.save('waiter', {} if ready else dict(pid=os.getpid(), wid=wid, gen=owner.get('generation', 0), beat=time.time()))
+            self.save('waiter', dict(beat=time.time()) if ready else dict(pid=os.getpid(), wid=wid, gen=owner.get('generation', 0), beat=time.time()))
             if not ready:
                 return None
         jobs = []
@@ -557,7 +562,14 @@ class Store:
             st = 'manual'
             since = min((j['created'] for j in self.jobs.values() if j['st'] == 'new'), default=None)
         else:
-            st = 'on' if time.time() - self.local('waiter').get('beat', 0) <= 15 else 'off'
+            beat = self.local('waiter').get('beat')
+            if beat is None:
+                st = 'wait'
+            else:
+                # 交完任务到重新等待之间没有心跳，刚有进展也算在线。
+                last = max((j['since'] for j in self.jobs.values() if j['st'] != 'new'), default=None)
+                beat = max(beat, datetime.fromisoformat(last).timestamp() if last else 0)
+                st = 'on' if time.time() - beat <= 15 else 'off'
         return dict(st=st, n=n, since=since, mode=mode, pending=pending, stale=len(taken) - len(active))
 
     def latest_quiz(self, topic):
@@ -1221,6 +1233,39 @@ def validate_short(cid, item):
         check(strings(accept) and all(normalize(a) for a in accept), f'{cid} 的填空题至少给一个可接受写法')
         check(all(len(normalize(a)) <= 40 for a in accept), f'{cid} 的填空答案规整后超过 40 个字符，请换短一点的')
         check(text(item.get('show')), f'{cid} 的填空题请给出标准写法')
+
+
+# JSON 源码里的反斜杠只写一个时，\vec、\nabla 会变成控制符和换行，\hbar 会只剩 hbar。
+CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]|\r(?!\n)')
+LOST = re.compile(r'hbar|frac|sqrt|partial|abla|[lr]angle|infty|math(?:rm|bf|cal)|varphi|omega|alpha|theta|lambda|sigma|gamma|delta|vec(?![a-z])')
+
+
+def broken_formula(s):
+    if CONTROL.search(s):
+        return s
+    s = re.sub(r'```.*?```|`[^`\n]*`|\\\$', ' ', s, flags=re.S)
+    for m in re.finditer(r'\$\$(.+?)\$\$|\$([^$]+)\$', s, re.S):
+        body = re.sub(r'\\(?:text|mathrm|operatorname)\s*\{[^{}]*\}|\\[a-zA-Z]+', ' ', m[1] or m[2])
+        if '\t' in body or (m[2] and '\n' in body) or LOST.search(body):
+            return m[0]
+    return None
+
+
+def check_formulas(data):
+    errors = []
+    def walk(v, path):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                walk(x, f'{path}.{k}' if path else k)
+        elif isinstance(v, list):
+            for n, x in enumerate(v):
+                walk(x, f'{path}[{n}]')
+        elif isinstance(v, str):
+            bad = broken_formula(v)
+            if bad:
+                errors.append(f'{path} 的公式丢了反斜杠：{bad[:60]!r}')
+    walk(data, '')
+    check(not errors, '\n'.join(errors + ['请用 json.dumps 或 JSON.stringify 生成 JSON，源码里的公式用原始字符串 r"…"、String.raw`…`，或者每个反斜杠写两个']))
 
 
 def validate_quiz(plan, made):

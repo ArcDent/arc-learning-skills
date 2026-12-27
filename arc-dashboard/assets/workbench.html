@@ -75,7 +75,7 @@ textarea, input { outline: 0; min-width: 0; } textarea { display: block; width: 
 textarea::placeholder, input::placeholder { color: var(--sub); opacity: 1; }
 :focus-visible { outline: 2px solid var(--focus, var(--main)); outline-offset: 2px; } :is(input, textarea):focus-visible { outline: 0; }
 .i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -2.5px; } .i.solid { fill: currentColor; }
-.katex { font-size: 1.04em; } .eq { display: block; overflow-x: auto; overflow-y: hidden; padding: 2px 0; } .eq .katex-display { margin: .4em 0; }
+.katex { font-size: 1.04em; } .eq { display: block; overflow-x: auto; overflow-y: hidden; padding: 2px 0; } .eq .katex-display { margin: .4em 0; } :is(.cmp, .pre, .a) .katex-display, :is(.cmp, .pre, .a) .katex-display > .katex { text-align: left; }
 
 /* 结构 */
 #app { position: relative; isolation: isolate; display: grid; height: 100dvh; grid-template: "top" auto "strip" auto "page" minmax(0, 1fr) / minmax(0, 1fr); color: var(--ink); font-size: 16px; line-height: 1.7; }
@@ -90,7 +90,7 @@ textarea::placeholder, input::placeholder { color: var(--sub); opacity: 1; }
 .opt { position: relative; display: flex; align-items: center; width: 100%; text-align: left; } .opt .o { flex: 1; min-width: 0; } .opt .k { position: relative; }
 .foot { display: flex; align-items: center; } .foot .l { display: flex; align-items: center; flex: 1; }
 .mark { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .mark.ok { color: var(--ok); } .mark.bad { color: var(--bad); } .mark.wait { color: var(--wait); }
-.cmp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+.cmp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; } .cq { grid-column: 1 / -1; color: var(--sub); font-size: .9em; line-height: 1.7; }
 .cname { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .star { display: inline-flex; align-items: center; gap: 5px; color: var(--sub); white-space: nowrap; } .star[aria-pressed="true"] { color: var(--wait); }
 .drill { display: grid; height: 100%; min-height: 0; } .p-drill { overflow: hidden; }
@@ -834,12 +834,27 @@ SOFTWARE. */
       return "<" + b.t + ' class="' + (b.t === "ul" ? "mdl" : "mdo") + '">' + b.v.map(function (x) { return "<li>" + mdInline(x) + "</li>"; }).join("") + "</" + b.t + ">";
     }).join("");
   }
+  /* 学生直接写 (n+1/2)hbar/(m omega) 这种，排成公式给他核对 */
+  var GREEK = "alpha|beta|gamma|delta|epsilon|zeta|eta|theta|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|chi|psi|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega";
+  function toTex(t) {
+    /* 根号先换成一个占位字符，后面排分式和上标时就能当成一个字母 */
+    var roots = [], A = "\\w.\\ue000-\\uf8ff", W = "[" + A + "]+(?:[\\^_]\\{[^{}]*\\}[" + A + "]*)*", M = "(?:[ " + A + "]|[\\^_]\\{[^{}]*\\})*", G = "\\(([^()]*)\\)", D = "(?:" + G + "|(" + W + ")(?![" + A + "({^]))";
+    return t.replace(/sqrt\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, function (_, x) { roots.push("\\sqrt{" + toTex(x) + "}"); return String.fromCharCode(0xdfff + roots.length); })
+      .replace(/\^\(([^()]*)\)/g, "^{$1}").replace(new RegExp("([\\^_])(-?(?:\\d+(?:\\.\\d+)?|[\\ue000-\\uf8ff]|(?:hbar|omega|" + GREEK + "|[a-zA-Z])(?![a-zA-Z])))", "g"), "$1{$2}")
+      .replace(new RegExp("(^|[^a-zA-Z])" + G + "\\/" + D, "g"), function (_, a, n, d, w) { return a + "\\dfrac{" + n + "}{" + (d == null ? w : d) + "}"; })
+      .replace(new RegExp("(" + M + "(?:hbar|pi)" + M + "|" + W + ")\\/" + D, "g"), function (_, n, d, w) { return "\\dfrac{" + n + "}{" + (d == null ? w : d) + "}"; })
+      .replace(/hbar/g, "\\hbar ").replace(/omega/g, "\\omega ").replace(new RegExp("(^|[^a-zA-Z\\\\])(" + GREEK + ")(?![a-zA-Z])", "g"), "$1\\$2 ")
+      .replace(/[\ue000-\uf8ff]/g, function (c) { return roots[c.charCodeAt(0) - 0xe000] || c; });
+  }
   function plainTex(s) {
     var t = String(s == null ? "" : s).trim(); if (!t) return "";
-    if (/\$/.test(t)) return mdInline(t); if (/[\u4e00-\u9fff]/.test(t)) return esc(t);
-    var u = t.replace(/\(([^()]*)\)\/\(([^()]*)\)/g, "\\dfrac{$1}{$2}").replace(/([\w^ ]*(?:hbar|pi)[\w^ ]*|\w+)\/\(([^()]*)\)/g, "\\dfrac{$1}{$2}").replace(/(\w+)\/(\w+)/g, "\\dfrac{$1}{$2}")
-      .replace(/hbar/g, "\\hbar ").replace(/omega/g, "\\omega ").replace(/\bpi/g, "\\pi ").replace(/\(/g, "\\left(").replace(/\)/g, "\\right)");
-    return tex(u, false, t);
+    if (/\$/.test(t)) return mdInline(t); if (t.length > 200 || /[\u4e00-\u9fff]/.test(t)) return esc(t);
+    return tex(/\\/.test(t) ? t : toTex(t).replace(/\(/g, "\\left(").replace(/\)/g, "\\right)"), false, t);
+  }
+  /* 没有公式可排，或者排不出来，就不把原文再显示一遍 */
+  function texPreview(s) {
+    var t = String(s == null ? "" : s).trim(), h = plainTex(t);
+    return h === esc(t) || (!/[$\\^_]/.test(t) && toTex(t) === t) ? "" : h;
   }
   function wrongAt(s) { var st = []; for (var i = 0; i < s.length; i++) { if (s[i] === "(") st.push(i); if (s[i] === ")" && st.pop() == null) return i + 1; } return st.length ? st.pop() + 1 : 0; }
   function shortDate(d) { var st = NET.state(), yr = st && st.now ? String(st.now).slice(0, 4) : ""; return d && yr && d.slice(0, 5) === yr + "-" ? d.slice(5) : (d || ""); }
@@ -1100,7 +1115,7 @@ SOFTWARE. */
   function pad(id, rows, draft, ph, tip, dk) {
     var st = NET.state(), tp = NET.topic(), qid = st && st.quiz ? st.quiz.id : "";
     return '<div class="field"><textarea id="' + esc(id) + '" name="' + esc(id) + '" data-dk="' + esc(dk || id) + '" rows="' + rows + '" aria-label="回答" placeholder="' + esc(ph || "") + '">' + esc(draft || "") +
-      '</textarea><div class="prow">' + (tip != null ? '<p class="fine tip">' + tip + "</p>" : '<div class="pre" aria-live="off">' + plainTex(draft || "") + "</div>") + savedHtml(tp, qid, dk || id) + "</div></div>";
+      '</textarea><div class="prow">' + (tip != null ? '<p class="fine tip">' + tip + "</p>" : '<div class="pre" aria-live="off">' + texPreview(draft || "") + "</div>") + savedHtml(tp, qid, dk || id) + "</div></div>";
   }
   function waitBox(qz) {
     if (qz.grading) {
@@ -1126,13 +1141,13 @@ SOFTWARE. */
     var h = "", sm = c.sum || {};
     (c.items || []).forEach(function (q) {
       if (q.st !== "ok" && q.st !== "bad") return;
-      var ok = q.st === "ok";
+      var ok = q.st === "ok", stem = '<div class="cmp"><div class="cq">' + md(q.stem) + "</div>";
       if (q.type === "choice" && q.options && q.right != null) {
-        h += row("cmp", "选择题", '<div class="cmp">' + (ok ? "" : '<span class="mark bad">' + icon("cross") + "你选的</span><span>" + mdInline(q.options[q.answer]) + "</span>") + '<span class="mark ok">' + icon("check") + (ok ? "答对了" : "正确的") + "</span><span>" + mdInline(q.options[q.right]) + "</span></div>");
+        h += row("cmp", "选择题", stem + (ok ? "" : '<span class="mark bad">' + icon("cross") + "你选的</span><span>" + mdInline(q.options[q.answer]) + "</span>") + '<span class="mark ok">' + icon("check") + (ok ? "答对了" : "正确的") + "</span><span>" + mdInline(q.options[q.right]) + "</span></div>");
       } else if (q.type === "fill" && q.answer != null) {
-        h += row("cmp", "填空题", '<div class="cmp"><span class="mark ' + (ok ? "ok" : "bad") + '">' + icon(ok ? "check" : "cross") + "你答的</span><span>" + plainTex(q.answer) + "</span>" + (!ok && q.show ? '<span class="mark ok">' + icon("check") + "参考</span><span>" + mdInline(q.show) + "</span>" : "") + "</div>");
+        h += row("cmp", "填空题", stem + '<span class="mark ' + (ok ? "ok" : "bad") + '">' + icon(ok ? "check" : "cross") + (ok ? "答对了" : "你答的") + "</span><span>" + plainTex(q.answer) + "</span>" + (!ok && q.show ? '<span class="mark ok">' + icon("check") + "参考</span><span>" + mdInline(q.show) + "</span>" : "") + "</div>");
       } else if (q.type === "essay" && q.answer != null) {
-        h += row("cmp", "简答题", '<div class="cmp"><span class="mark ' + (ok ? "ok" : "bad") + '">' + icon(ok ? "check" : "cross") + (ok ? "答对了" : "有漏点") + "</span><span>" + md(q.answer) + "</span></div>");
+        h += row("cmp", "简答题", stem + '<span class="mark ' + (ok ? "ok" : "bad") + '">' + icon(ok ? "check" : "cross") + (ok ? "答对了" : "有漏点") + "</span><span>" + md(q.answer) + "</span></div>");
       }
     });
     if (sm.lead || sm.why) h += row("claude", esc(clientLabel()), (sm.lead ? '<p class="verdict">' + mdInline(sm.lead) + "</p>" : "") + (sm.why ? '<div class="why">' + md(sm.why) + "</div>" : ""));
@@ -1435,7 +1450,9 @@ SOFTWARE. */
       $(".srow", itemEl).replaceWith(newRow); mark(newRow, "remote");
       if (wasOpen) {
         var openBox = $(".open", itemEl);
-        if (!(editKey && openBox.querySelector('.fix[data-fkey="' + CSS.escape(editKey) + '"]'))) {
+        /* 按回车交订正后光标还在框里，已经交掉的不算正在写 */
+        var editing = (c.fixes || []).some(function (f) { return f.key === editKey && f.st === "todo"; });
+        if (!(editing && openBox.querySelector('.fix[data-fkey="' + CSS.escape(editKey) + '"]'))) {
           openBox.innerHTML = settleOpenHtml(c, qz, "remote");
           $$(".fix textarea", openBox).forEach(grow);
         } else {
@@ -1476,6 +1493,8 @@ SOFTWARE. */
       Q = { quizId: qz.id, key: qz.order[0] || "", phase: "ask", sel: -1, keptDraft: "", wantStart: false, busy: false, midDone: 0 };
       page.className = "page p-quiz"; page.dataset.how = "remote"; quiz(); counts(); return;
     }
+    /* 停在上一组的结果页时，别的页面开了新的一组 */
+    if (page.classList.contains("p-settle") && qz.st === "ask" && qz.id !== SO.quizId) { mood(null); page.dataset.how = "remote"; quiz(); counts(); return; }
     if (page.classList.contains("p-settle")) return syncSettle(qz, pqz, clientChanged);
     if (Q.wantStart && qz.st === "done") return;
     if (qz.id !== Q.quizId) return quiz();
@@ -1632,7 +1651,7 @@ SOFTWARE. */
   function grow(t) { if (!t || t.rows < 2) return; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
   function preview(t) {
     var fld = t.closest(".field"), p = fld && $(".pre", fld); grow(t);
-    if (p) { var bad = wrongAt(t.value); p.innerHTML = bad ? '<span class="wrong">' + esc(t.value.slice(0, bad - 1)) + "<mark>" + esc(t.value[bad - 1]) + "</mark>" + esc(t.value.slice(bad)) + '</span><span class="fine">第 ' + bad + " 个字符的括号没配上</span>" : plainTex(t.value); }
+    if (p) { var bad = wrongAt(t.value); p.innerHTML = bad ? '<span class="wrong">' + esc(t.value.slice(0, bad - 1)) + "<mark>" + esc(t.value[bad - 1]) + "</mark>" + esc(t.value.slice(bad)) + '</span><span class="fine">第 ' + bad + " 个字符的括号没配上</span>" : texPreview(t.value); }
     if (t.id === "ans") mainBtn();
   }
 
@@ -1658,9 +1677,9 @@ SOFTWARE. */
       on: cl + " 在线", manual: cl + " 手动", todo: "待说继续", stale: "待恢复",
       busy: '<b class="tick" data-since="' + sa + '">' + (C.n ? C.n + " 题，" : "已等 ") + "1 秒</b>",
       slow: '<b class="tick" data-since="' + sa + '">看一眼 ' + cl + " 窗口，45 秒</b>",
-      off: cl + " 会话关了", down: "服务停了", moved: "服务重开过"
+      wait: "等待连接", off: cl + " 会话关了", down: "服务停了", moved: "服务重开过"
     }[st] || (cl + " 在线");
-    var icn = (st === "busy" || st === "slow" || st === "todo" || st === "stale") ? "pending" : (st === "on" || st === "manual") ? "link" : "unlink";
+    var icn = (st === "wait" || st === "busy" || st === "slow" || st === "todo" || st === "stale") ? "pending" : (st === "on" || st === "manual") ? "link" : "unlink";
     b.innerHTML = icon(icn) + "<span>" + text + "</span>";
     tick(); moveInk();
   }
@@ -1731,6 +1750,7 @@ SOFTWARE. */
       stale: "<p>有任务超过 10 分钟没有进展。</p><p class=\"fine\">回 " + cl + " 说一声「继续」恢复，或看一眼 " + cl + " 窗口。</p>",
       busy: '<p class="tick" data-since="' + esc(C.since) + '">正在处理 ' + (C.n || 1) + " 题，已等 1 秒</p>" + extraPending,
       slow: "<p>45 秒没有进展。看一眼 " + cl + " 窗口，它可能在等你确认权限。</p>",
+      wait: "<p>" + cl + " 还没连上，一般几秒就好。</p><p class=\"fine\">一直没连上，就回 " + cl + " 运行这条命令。</p>" + cmd,
       off: "<p>答案都存好了。回 " + cl + " 运行这条命令，会接着批。</p>" + cmd,
       down: "<p>本机服务停了。字存在这个浏览器里，回 " + cl + " 运行这条命令重开。</p>" + cmd,
       moved: "<p>服务重开过，已在新页面打开。本地草稿会带过去，这一页可以关了。</p>"

@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from arc_core import ARC, TEMPLATE, Error, alive, check, digest, dumps, locked, now
 
-PROTO = 2
+PROTO = 3
 PAGES = ('today', 'quiz', 'drill', 'practice', 'gaps', 'concepts')
 FIELDS = {'quiz/start': 'topic size focus?', 'quiz/answer': 'quiz key answer', 'quiz/skip': 'quiz key',
           'quiz/drop': 'quiz key', 'quiz/teach': 'quiz cid', 'quiz/grade': 'quiz', 'quiz/stop': 'quiz',
@@ -273,6 +273,8 @@ def open_page(root, page, topic, no_browser, caller=None):
                 w = db.local('waiter')
                 waiting = bool(owner['mode'] == 'auto' and alive(w.get('pid')) and w.get('gen') == owner.get('generation')
                                and time.time() - w.get('beat', 0) <= 15)
+                if w and not waiting:
+                    db.save('waiter', {})
                 break
         else:
             raise Error(failure)
