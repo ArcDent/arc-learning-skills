@@ -5,7 +5,7 @@
 ## rtf
 
 1. `textutil -convert txt 源.rtf -output 临时.txt`
-2. 直读临时.txt，按 docs/format-spec.md 组装落盘到课题夹 notes/，tool 记 textutil，fidelity 记 text。
+2. 直读临时.txt，按 docs/format-spec.md 组装后写进课题的 `notes/`，tool 记 textutil，fidelity 记 text。
 3. `uv run scripts/audit_md.py 产物.md` 校验通过后登记。
 
 ## epub

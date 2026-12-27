@@ -44,12 +44,27 @@
       return "<" + b.t + ' class="' + (b.t === "ul" ? "mdl" : "mdo") + '">' + b.v.map(function (x) { return "<li>" + mdInline(x) + "</li>"; }).join("") + "</" + b.t + ">";
     }).join("");
   }
+  /* 学生直接写 (n+1/2)hbar/(m omega) 这种，排成公式给他核对 */
+  var GREEK = "alpha|beta|gamma|delta|epsilon|zeta|eta|theta|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|chi|psi|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega";
+  function toTex(t) {
+    /* 根号先换成一个占位字符，后面排分式和上标时就能当成一个字母 */
+    var roots = [], A = "\\w.\\ue000-\\uf8ff", W = "[" + A + "]+(?:[\\^_]\\{[^{}]*\\}[" + A + "]*)*", M = "(?:[ " + A + "]|[\\^_]\\{[^{}]*\\})*", G = "\\(([^()]*)\\)", D = "(?:" + G + "|(" + W + ")(?![" + A + "({^]))";
+    return t.replace(/sqrt\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, function (_, x) { roots.push("\\sqrt{" + toTex(x) + "}"); return String.fromCharCode(0xdfff + roots.length); })
+      .replace(/\^\(([^()]*)\)/g, "^{$1}").replace(new RegExp("([\\^_])(-?(?:\\d+(?:\\.\\d+)?|[\\ue000-\\uf8ff]|(?:hbar|omega|" + GREEK + "|[a-zA-Z])(?![a-zA-Z])))", "g"), "$1{$2}")
+      .replace(new RegExp("(^|[^a-zA-Z])" + G + "\\/" + D, "g"), function (_, a, n, d, w) { return a + "\\dfrac{" + n + "}{" + (d == null ? w : d) + "}"; })
+      .replace(new RegExp("(" + M + "(?:hbar|pi)" + M + "|" + W + ")\\/" + D, "g"), function (_, n, d, w) { return "\\dfrac{" + n + "}{" + (d == null ? w : d) + "}"; })
+      .replace(/hbar/g, "\\hbar ").replace(/omega/g, "\\omega ").replace(new RegExp("(^|[^a-zA-Z\\\\])(" + GREEK + ")(?![a-zA-Z])", "g"), "$1\\$2 ")
+      .replace(/[\ue000-\uf8ff]/g, function (c) { return roots[c.charCodeAt(0) - 0xe000] || c; });
+  }
   function plainTex(s) {
     var t = String(s == null ? "" : s).trim(); if (!t) return "";
-    if (/\$/.test(t)) return mdInline(t); if (/[\u4e00-\u9fff]/.test(t)) return esc(t);
-    var u = t.replace(/\(([^()]*)\)\/\(([^()]*)\)/g, "\\dfrac{$1}{$2}").replace(/([\w^ ]*(?:hbar|pi)[\w^ ]*|\w+)\/\(([^()]*)\)/g, "\\dfrac{$1}{$2}").replace(/(\w+)\/(\w+)/g, "\\dfrac{$1}{$2}")
-      .replace(/hbar/g, "\\hbar ").replace(/omega/g, "\\omega ").replace(/\bpi/g, "\\pi ").replace(/\(/g, "\\left(").replace(/\)/g, "\\right)");
-    return tex(u, false, t);
+    if (/\$/.test(t)) return mdInline(t); if (t.length > 200 || /[\u4e00-\u9fff]/.test(t)) return esc(t);
+    return tex(/\\/.test(t) ? t : toTex(t).replace(/\(/g, "\\left(").replace(/\)/g, "\\right)"), false, t);
+  }
+  /* 没有公式可排，或者排不出来，就不把原文再显示一遍 */
+  function texPreview(s) {
+    var t = String(s == null ? "" : s).trim(), h = plainTex(t);
+    return h === esc(t) || (!/[$\\^_]/.test(t) && toTex(t) === t) ? "" : h;
   }
   function wrongAt(s) { var st = []; for (var i = 0; i < s.length; i++) { if (s[i] === "(") st.push(i); if (s[i] === ")" && st.pop() == null) return i + 1; } return st.length ? st.pop() + 1 : 0; }
   function shortDate(d) { var st = NET.state(), yr = st && st.now ? String(st.now).slice(0, 4) : ""; return d && yr && d.slice(0, 5) === yr + "-" ? d.slice(5) : (d || ""); }
@@ -73,6 +88,17 @@
     var icn = st === "ok" ? "check" : st === "bad" ? "cross" : "pending";
     return '<p class="mark ' + st + '"' + (h ? ' data-how="' + h + '"' : "") + ">" + icon(icn) + text + "</p>";
   }
+  function clientInfo() {
+    if (NET.isExport) return { id: "export", label: "助手", prefix: "/", mode: "auto" };
+    var st = NET.state();
+    return (st && st.client) || { id: "claude", label: "Claude", prefix: "/", mode: "auto" };
+  }
+  function clientLabel() { return clientInfo().label || "助手"; }
+  function clientFullLabel() { return clientInfo().id === "agy" ? "AGY（Antigravity）" : clientLabel(); }
+  function isManual() { return !NET.isExport && (C.mode === "manual" || clientInfo().mode === "manual"); }
+  function isQueued(flag) { return isManual() && !!flag; }
+  function sayContinue() { return "回 " + clientLabel() + " 说一声「继续」"; }
+  function skillCmd(name, arg) { return (clientInfo().prefix || "/") + name + (arg ? " " + arg : ""); }
 
   /* 全局界面状态与骨架 */
   var S = { page: "today", pick: 3, shown: 0 }, T = null;
@@ -205,7 +231,7 @@
   }
   function emptySteps() {
     return NET.isExport ? "" : '<section class="steps3"><h2>三步就能开始</h2><ol><li><b>把材料放进来</b><p>讲义、作业、往年试卷都行，放在课题文件夹里。</p></li><li><b>转成文字</b>' +
-      ARC.command("/arc-materials") + "</li><li><b>提炼概念</b>" + ARC.command("/arc-distill") + "</li></ol></section>";
+      ARC.command(skillCmd("arc-materials")) + "</li><li><b>提炼概念</b>" + ARC.command(skillCmd("arc-distill")) + "</li></ol></section>";
   }
   function dueSummary(t) {
     var p = []; if (t.due) p.push("到期复验 " + t.due + " 个"); if (t.bad) p.push("有误解 " + t.bad + " 个"); if (t.fresh) p.push("没测过 " + t.fresh + " 个");
@@ -221,10 +247,16 @@
     if (NET.isExport) { say = total ? total + " 个概念，掌握了 " + (st.status ? st.status.mastered : 0) + " 个" : "这门课还没有概念"; due = dueSummary(t); }
     else if (m === "fix") { say = "有 " + t.n + " 题批好了，要订正"; acts = btn("p big", "订正 " + t.n + " 题", "", 'data-go="quiz"') + dBtn; due = "订正过了，这个概念就记成待复验。"; }
     else if (m === "resume") { say = "上次停在第 " + (t.at || 1) + " 个概念"; acts = btn("p big", "继续问答", "剩 " + t.n + " 题", 'data-go="quiz"') + dBtn + btn("t", "放弃本组", "", 'data-do="quit"'); due = t.due ? "另有 " + t.due + " 个到期复验，放进下一组。" : ""; }
-    else if (m === "grading") { say = "本组正在批改"; acts = btn("p big", "查看进度", "", 'data-go="quiz"') + dBtn + btn("s", "看概念", "", 'data-go="concepts"'); due = "批完会在页签上提醒，可以先去做别的。"; }
-    else if (m === "making") {
-      say = "正在出题"; acts = btn("p big", "查看进度", "", 'data-go="quiz"') + dBtn + btn("s", "看概念", "", 'data-go="concepts"');
-      due = st.quiz && st.quiz.since ? '<span class="tick" data-since="' + esc(st.quiz.since) + '">整组检查过再开始，已等 1 秒</span>' : "出好了会在页签上提醒，可以先去做别的。";
+    else if (m === "grading") {
+      var gq = isQueued(st.quiz && st.quiz.grading && st.quiz.grading.queued);
+      say = gq ? "这组交了，等 " + esc(clientLabel()) + " 批改" : "本组正在批改";
+      acts = btn("p big", "查看进度", "", 'data-go="quiz"') + dBtn + btn("s", "看概念", "", 'data-go="concepts"');
+      due = gq ? esc(sayContinue()) + "就开始批改，批完会在页签上提醒。" : "批完会在页签上提醒，可以先去做别的。";
+    } else if (m === "making") {
+      var mq = isQueued(st.quiz && st.quiz.queued);
+      say = mq ? "已提交，等 " + esc(clientLabel()) + " 出题" : "正在出题";
+      acts = btn("p big", "查看进度", "", 'data-go="quiz"') + dBtn + btn("s", "看概念", "", 'data-go="concepts"');
+      due = mq ? esc(sayContinue()) + "就开始出题，出好了会在页签上提醒。" : st.quiz && st.quiz.since ? '<span class="tick" data-since="' + esc(st.quiz.since) + '">整组检查过再开始，已等 1 秒</span>' : "出好了会在页签上提醒，可以先去做别的。";
     } else if (m === "first") { say = total + " 个概念都没测过，先做 " + S.pick + " 个"; acts = btn("p big", "开始今天的概念问答", "", 'data-do="startquiz"') + pickHtml() + dBtn; due = "先挑不依赖别的概念的。"; }
     else if (m === "rest") {
       say = "今天的做完了"; acts = btn("s", "再来一组", "", 'data-go="quiz"') + dBtn;
@@ -245,7 +277,7 @@
         return '<li data-act-i="' + i + '"><span class="k">' + esc(shortDate(a.date)) + '</span><span class="kind">' + esc(a.kind) + '</span><span class="x">' + mdInline(a.text) + '</span><i class="lead"></i><span class="r">' + esc(a.tail) + "</span></li>";
       }).join("") + "</ul></section>";
       var und = st.undistilled || [];
-      if (und.length) under += '<section class="undone"><h2>还没提炼的材料</h2><p>' + und.map(esc).join("、") + "，共 " + und.length + " 份。" + (NET.isExport ? "" : "回 Claude 运行：") + "</p>" + (NET.isExport ? "" : ARC.command("/arc-distill")) + "</section>";
+      if (und.length) under += '<section class="undone"><h2>还没提炼的材料</h2><p>' + und.map(esc).join("、") + "，共 " + und.length + " 份。" + (NET.isExport ? "" : "回 " + esc(clientLabel()) + " 运行：") + "</p>" + (NET.isExport ? "" : ARC.command(skillCmd("arc-distill"))) + "</section>";
     }
     page.innerHTML = '<section class="hero"><p class="say">' + say + '</p><div class="acts">' + acts + '</div>' + (due ? '<p class="fine due">' + due + "</p>" : "") + '</section><div class="under">' + under + "</div>";
     tick();
@@ -293,10 +325,13 @@
   function pad(id, rows, draft, ph, tip, dk) {
     var st = NET.state(), tp = NET.topic(), qid = st && st.quiz ? st.quiz.id : "";
     return '<div class="field"><textarea id="' + esc(id) + '" name="' + esc(id) + '" data-dk="' + esc(dk || id) + '" rows="' + rows + '" aria-label="回答" placeholder="' + esc(ph || "") + '">' + esc(draft || "") +
-      '</textarea><div class="prow">' + (tip != null ? '<p class="fine tip">' + tip + "</p>" : '<div class="pre" aria-live="off">' + plainTex(draft || "") + "</div>") + savedHtml(tp, qid, dk || id) + "</div></div>";
+      '</textarea><div class="prow">' + (tip != null ? '<p class="fine tip">' + tip + "</p>" : '<div class="pre" aria-live="off">' + texPreview(draft || "") + "</div>") + savedHtml(tp, qid, dk || id) + "</div></div>";
   }
   function waitBox(qz) {
-    if (qz.grading) return '<span class="fine wait mark">' + icon("pending") + '<span class="tick" data-since="' + esc(qz.grading.since) + '">正在批 ' + (qz.grading.n || 1) + " 题，已等 1 秒</span></span>";
+    if (qz.grading) {
+      if (isQueued(qz.grading.queued)) return '<span class="fine wait mark">' + icon("pending") + "<span>待批 " + (qz.grading.n || 1) + " 题，" + esc(sayContinue()) + "</span></span>";
+      return '<span class="fine wait mark">' + icon("pending") + '<span class="tick" data-since="' + esc(qz.grading.since) + '">正在批 ' + (qz.grading.n || 1) + " 题，已等 1 秒</span></span>";
+    }
     if (qz.waiting > 0) return '<span class="fine wait">待批 ' + qz.waiting + " 题</span>" + btn("t sm now", "现在就批", "", 'data-do="now"');
     return '<span class="fine wait">' + (Q.midDone > 0 ? "批好 " + Q.midDone + " 题，做完一起看" : "") + "</span>";
   }
@@ -316,16 +351,16 @@
     var h = "", sm = c.sum || {};
     (c.items || []).forEach(function (q) {
       if (q.st !== "ok" && q.st !== "bad") return;
-      var ok = q.st === "ok";
+      var ok = q.st === "ok", stem = '<div class="cmp"><div class="cq">' + md(q.stem) + "</div>";
       if (q.type === "choice" && q.options && q.right != null) {
-        h += row("cmp", "选择题", '<div class="cmp">' + (ok ? "" : '<span class="mark bad">' + icon("cross") + "你选的</span><span>" + mdInline(q.options[q.answer]) + "</span>") + '<span class="mark ok">' + icon("check") + (ok ? "答对了" : "正确的") + "</span><span>" + mdInline(q.options[q.right]) + "</span></div>");
+        h += row("cmp", "选择题", stem + (ok ? "" : '<span class="mark bad">' + icon("cross") + "你选的</span><span>" + mdInline(q.options[q.answer]) + "</span>") + '<span class="mark ok">' + icon("check") + (ok ? "答对了" : "正确的") + "</span><span>" + mdInline(q.options[q.right]) + "</span></div>");
       } else if (q.type === "fill" && q.answer != null) {
-        h += row("cmp", "填空题", '<div class="cmp"><span class="mark ' + (ok ? "ok" : "bad") + '">' + icon(ok ? "check" : "cross") + "你答的</span><span>" + plainTex(q.answer) + "</span>" + (!ok && q.show ? '<span class="mark ok">' + icon("check") + "参考</span><span>" + mdInline(q.show) + "</span>" : "") + "</div>");
+        h += row("cmp", "填空题", stem + '<span class="mark ' + (ok ? "ok" : "bad") + '">' + icon(ok ? "check" : "cross") + (ok ? "答对了" : "你答的") + "</span><span>" + plainTex(q.answer) + "</span>" + (!ok && q.show ? '<span class="mark ok">' + icon("check") + "参考</span><span>" + mdInline(q.show) + "</span>" : "") + "</div>");
       } else if (q.type === "essay" && q.answer != null) {
-        h += row("cmp", "简答题", '<div class="cmp"><span class="mark ' + (ok ? "ok" : "bad") + '">' + icon(ok ? "check" : "cross") + (ok ? "答对了" : "有漏点") + "</span><span>" + md(q.answer) + "</span></div>");
+        h += row("cmp", "简答题", stem + '<span class="mark ' + (ok ? "ok" : "bad") + '">' + icon(ok ? "check" : "cross") + (ok ? "答对了" : "有漏点") + "</span><span>" + md(q.answer) + "</span></div>");
       }
     });
-    if (sm.lead || sm.why) h += row("claude", "Claude", (sm.lead ? '<p class="verdict">' + mdInline(sm.lead) + "</p>" : "") + (sm.why ? '<div class="why">' + md(sm.why) + "</div>" : ""));
+    if (sm.lead || sm.why) h += row("claude", esc(clientLabel()), (sm.lead ? '<p class="verdict">' + mdInline(sm.lead) + "</p>" : "") + (sm.why ? '<div class="why">' + md(sm.why) + "</div>" : ""));
     if (sm.def || (sm.points && sm.points.length) || sm.src) {
       h += row("src", "原文", (sm.def ? '<div class="def">' + md(sm.def) + "</div>" : "") + (sm.points && sm.points.length ? '<ul class="pts">' + sm.points.map(function (p) { return "<li>" + mdInline(p) + "</li>"; }).join("") + "</ul>" : "") + (sm.src ? '<p class="fine">' + esc(sm.src) + "</p>" : ""));
     }
@@ -343,7 +378,10 @@
   }
   function makingQuiz(qz) {
     page.className = "page p-start";
-    page.innerHTML = '<section class="hero"><p class="say">正在出题</p><p class="mark wait">' + icon("pending") + '<span class="tick" data-since="' + esc(qz.since || "") + '">整组检查过再开始，已等 1 秒</span></p><p class="fine due">可以先去做别的，出好了会在页签上提醒。</p></section>';
+    var qd = isQueued(qz.queued);
+    page.innerHTML = '<section class="hero"><p class="say">' + (qd ? "已提交，等 " + esc(clientLabel()) + " 出题" : "正在出题") + '</p><p class="mark wait">' + icon("pending") +
+      (qd ? "<span>" + esc(sayContinue()) + "就开始出题</span>" : '<span class="tick" data-since="' + esc(qz.since || "") + '">整组检查过再开始，已等 1 秒</span>') +
+      '</p><p class="fine due">可以先去做别的，出好了会在页签上提醒。</p></section>';
     tick();
   }
   function nextLabel(qz, curCi) {
@@ -378,7 +416,7 @@
   function renderAnswerWork(q, h, kept) {
     var work = $(".work"); if (!work) return;
     var remote = q.via === "photo" || q.via === "chat", ms = q.st === "ok" ? "ok" : q.st === "bad" ? "bad" : "wait";
-    var mText = q.st === "ok" ? "对" : q.st === "bad" ? "不对" : (remote || q.type === "essay") ? "已收下，做完这组一起批" : "已收下，等 Claude 看是不是等价写法";
+    var mText = q.st === "ok" ? "对" : q.st === "bad" ? "不对" : (remote || q.type === "essay") ? "已收下，做完这组一起批" : "已收下，等 " + esc(clientLabel()) + " 看是不是等价写法";
     var head = q.via === "photo" ? '<p class="fine ph">' + icon("image") + "在对话里发了照片，认出来是</p>" : q.via === "chat" ? '<p class="fine ph">' + icon("chat") + "在对话里回答了</p>" : "";
     var valHtml = !remote && q.type === "fill" ? plainTex(q.answer) : md(q.answer);
     work.innerHTML = row("me", "我答", head + '<div class="a">' + valHtml + "</div>" + markHtml(ms, mText, remote ? "" : (h || how))) +
@@ -423,7 +461,7 @@
           return '<button class="opt" type="button" role="radio" aria-checked="false" data-i="' + i + '" style="--i:' + i + '"><span class="k"><span class="kn">' + (i + 1) + '</span><span class="kv"></span>' + PEN + '</span><span class="o">' + mdInline(o) + '</span><span class="tag"></span><span class="ring"></span></button>';
         }).join("") + "</div>"
       : q.type === "fill" ? pad("ans", 1, draft, q.hint || "", null, q.key)
-      : pad("ans", 3, draft, "用一两句话说清楚，不用写公式", "想拍照的话，在 Claude 对话里发照片，写上 " + esc(c.id) + "。", q.key);
+      : pad("ans", 3, draft, "用一两句话说清楚，不用写公式", "想拍照的话，在 " + esc(clientLabel()) + " 对话里发照片，写上 " + esc(c.id) + "。", q.key);
 
     page.className = "page p-quiz"; app.dataset.mood = ""; page.dataset.kind = q.type; page.dataset.phase = Q.phase;
     quizShell(qz, hit.ci, c, esc(TYPE_NAME[q.type] || "") + (modeTag || "题"), q.stem, workHtml, (q.later ? btn("t", "下次再做", "", 'data-do="drop"') : btn("t", "跳过", "", 'data-do="skip"')) + btn("t", "直接讲给我听", "", 'data-do="teach"'));
@@ -504,15 +542,18 @@
     return !!((c.items || []).some(function (x) { return x.st === "bad"; }) && !c.result && !(c.fixes && c.fixes.length) && qz && qz.st === "settle");
   }
   function cNeedsFix(c) { return (c.fixes || []).some(function (f) { return f.st === "todo" || f.st === "wait"; }); }
+  function gradeQueued(qz) { return isQueued(qz && qz.grading && qz.grading.queued); }
   function settleRowHtml(c, qz, idx, isFirstFix) {
-    var wait = cWaiting(c, qz), fixes = c.fixes || [], since = (qz.grading && qz.grading.since) || qz.since || "";
+    var wait = cWaiting(c, qz), fixes = c.fixes || [], since = (qz.grading && qz.grading.since) || qz.since || "", gq = gradeQueued(qz);
     var todoF = fixes.filter(function (f) { return f.st === "todo"; }).length, waitF = fixes.filter(function (f) { return f.st === "wait"; }).length;
     var st = "pending", icn = "pending", tail = "";
     if (wait) {
       var dn = (c.items || []).filter(function (x) { return x.st === "ok" || x.st === "bad"; }).length, wn = (c.items || []).filter(function (x) { return x.st === "wait"; }).length;
-      if (stuck(qz)) tail = "还没批"; else tail = '<span class="tick" data-since="' + esc(since) + '">' + (dn && wn ? "已判 " + dn + " 题，还有 " + wn + " 题在批，已等 1 秒" : "正在批，已等 1 秒") + "</span>";
+      if (stuck(qz)) tail = "还没批";
+      else if (gq) tail = esc(sayContinue()) + "开始批改";
+      else tail = '<span class="tick" data-since="' + esc(since) + '">' + (dn && wn ? "已判 " + dn + " 题，还有 " + wn + " 题在批，已等 1 秒" : "正在批，已等 1 秒") + "</span>";
     } else if (todoF > 0) { st = icn = "misconceived"; tail = "要订正 " + (todoF + waitF) + " 题"; }
-    else if (waitF > 0) { tail = '<span class="tick" data-since="' + esc(since) + '">订正正在批，已等 1 秒</span>'; }
+    else if (waitF > 0) { tail = gq ? esc(sayContinue()) + "批改订正" : '<span class="tick" data-since="' + esc(since) + '">订正正在批，已等 1 秒</span>'; }
     else if (c.result) { st = c.result.status || "pending"; icn = (fixes.length && fixes.every(function (f) { return f.st === "ok"; })) ? "check" : st; tail = esc(c.result.text || ""); }
     else { st = icn = "untested"; tail = "没答完，留到下次"; }
     return '<button class="srow" type="button" data-row="' + esc(c.id) + '" data-st="' + (wait ? "wait" : st) + '" aria-expanded="false"' + (isFirstFix ? " data-first" : "") + ' style="--i:' + idx + '"><span class="k">' + esc(c.id) + '</span><span class="x">' + (c.name ? mdInline(c.name) : "") + '</span><i class="lead"></i><span class="r c-' + st + '">' + icon(icn) + tail + "</span>" + icon("right", "arr") + '</button><div class="open"></div>';
@@ -528,10 +569,10 @@
   /* 批改没做成时没有任务在跑，不能还写着正在批 */
   function stuck(qz) { var st = NET.state(); return !!(st && st.failed && st.failed.quiz && !qz.grading && qz.waiting > 0); }
   function settleHead(qz, h) {
-    var ct = settleCounts(qz), hero = $(".p-settle .hero"); if (!hero) return;
-    $(".say", hero).textContent = stuck(qz) ? "这组交了，还没批成" : ct.waitAny && !ct.todoFix ? "这组交了，正在批" : ct.todoFix ? "还有 " + ct.todoFix + " 题要订正" : qz.st === "done" ? "这组做完了" : "这组交了，正在批";
+    var ct = settleCounts(qz), hero = $(".p-settle .hero"), gq = gradeQueued(qz); if (!hero) return;
+    $(".say", hero).textContent = stuck(qz) ? "这组交了，还没批成" : ct.waitAny && !ct.todoFix ? (gq ? "这组交了，等 " + clientLabel() + " 批改" : "这组交了，正在批") : ct.todoFix ? "还有 " + ct.todoFix + " 题要订正" : qz.st === "done" ? "这组做完了" : (gq ? "这组交了，等 " + clientLabel() + " 批改" : "这组交了，正在批");
     $(".acts", hero).innerHTML = (ct.todoFix ? btn("p big", "订正 " + ct.todoFix + " 题", "", 'data-do="fix"') : btn("p big", "再来一组", S.pick + " 个概念", 'data-do="again"')) + btn("s", "回今天", "", 'data-go="today"');
-    var due = $(".due", hero); if (due) due.textContent = ct.waitAny ? "批完一题更新一题，可以先去做别的。" : ct.todoFix ? "每道订正单独提交，订正过了就记成待复验。" : "结果已经记进学习记录。";
+    var due = $(".due", hero); if (due) due.textContent = ct.waitAny ? (gq ? sayContinue() + "就开始批改，批完一题更新一题。" : "批完一题更新一题，可以先去做别的。") : ct.todoFix ? "每道订正单独提交，订正过了就记成待复验。" : "结果已经记进学习记录。";
     hero.dataset.how = h || how; if (!ct.waitAny && !ct.todoFix && qz.st === "done") mood(true, hero);
   }
   function settle() {
@@ -547,29 +588,35 @@
     page.innerHTML = '<section class="hero"><p class="say"></p><div class="acts"></div><p class="fine due"></p></section><div class="under">' + block("s-fix", "要订正", fixList) + block("s-rest", fixList.length ? "其余" : "这一组", restList) + "</div>";
     settleHead(qz); tick(); sync(true);
   }
+  function fixOneHtml(c, f, idx, lastTodo, qz, h) {
+    if (f.st === "given") return "";
+    var tp = NET.topic(), since = (qz.grading && qz.grading.since) || qz.since || "";
+    if (f.st === "todo") {
+      var dk = f.key + ".fix", isE = f.type === "essay", draft = NET.getDraft(tp, qz.id, dk, qz.drafts && qz.drafts[dk]);
+      return '<section class="fix" data-fkey="' + esc(f.key) + '" data-how="' + (h || how) + '">' + row("q", "换个问法", '<div class="q">' + md(f.stem) + "</div>") +
+        pad("fix-" + f.key, isE ? 3 : 1, draft, f.hint || (isE ? "用一两句话说清楚" : ""), isE ? "" : null, dk) + '<div class="acts2">' +
+        btn("p", "提交订正", "回车", 'data-do="sendfix" data-fkey="' + esc(f.key) + '"') + (idx === lastTodo ? btn("t", "先不订正", "", 'data-do="nofix" data-cid="' + esc(c.id) + '"') : "") + "</div></section>";
+    }
+    var mk = f.st === "wait" ? markHtml("wait", gradeQueued(qz) ? esc(sayContinue()) + "开始批改" : '<span class="tick" data-since="' + esc(since) + '">正在批，已等 1 秒</span>') : f.st === "ok" ? markHtml("ok", "订正通过") : markHtml("bad", "还是不对" + (f.show ? "，参考：" + mdInline(f.show) : ""));
+    return '<section class="fix" data-fkey="' + esc(f.key) + '" data-how="' + (h || how) + '">' + row("q", "换个问法", '<div class="q">' + md(f.stem) + "</div>") + row("me", "我答", '<div class="a">' + (f.type === "essay" ? md(f.answer || "") : plainTex(f.answer || "")) + "</div>" + mk) + "</section>";
+  }
   function fixBlockHtml(c, qz, h) {
-    var fixes = c.fixes || [], tp = NET.topic(), since = (qz.grading && qz.grading.since) || qz.since || "", lastTodo = -1;
+    var fixes = c.fixes || [], lastTodo = -1;
     fixes.forEach(function (f, i) { if (f.st === "todo") lastTodo = i; });
-    return fixes.map(function (f, idx) {
-      if (f.st === "given") return "";
-      if (f.st === "todo") {
-        var dk = f.key + ".fix", isE = f.type === "essay", draft = NET.getDraft(tp, qz.id, dk, qz.drafts && qz.drafts[dk]);
-        return '<section class="fix" data-fkey="' + esc(f.key) + '" data-how="' + (h || how) + '">' + row("q", "换个问法", '<div class="q">' + md(f.stem) + "</div>") +
-          pad("fix-" + f.key, isE ? 3 : 1, draft, f.hint || (isE ? "用一两句话说清楚" : ""), isE ? "" : null, dk) + '<div class="acts2">' +
-          btn("p", "提交订正", "回车", 'data-do="sendfix" data-fkey="' + esc(f.key) + '"') + (idx === lastTodo ? btn("t", "先不订正", "", 'data-do="nofix" data-cid="' + esc(c.id) + '"') : "") + "</div></section>";
-      }
-      var mk = f.st === "wait" ? markHtml("wait", '<span class="tick" data-since="' + esc(since) + '">正在批，已等 1 秒</span>') : f.st === "ok" ? markHtml("ok", "订正通过") : markHtml("bad", "还是不对" + (f.show ? "，参考：" + mdInline(f.show) : ""));
-      return '<section class="fix" data-fkey="' + esc(f.key) + '" data-how="' + (h || how) + '">' + row("q", "换个问法", '<div class="q">' + md(f.stem) + "</div>") + row("me", "我答", '<div class="a">' + (f.type === "essay" ? md(f.answer || "") : plainTex(f.answer || "")) + "</div>" + mk) + "</section>";
-    }).join("");
+    return fixes.map(function (f, idx) { return fixOneHtml(c, f, idx, lastTodo, qz, h); }).join("");
+  }
+  function settleOpenHtml(c, qz, h) {
+    if (c.name == null && !c.sum) {
+      return '<p class="fine alone">' + (cWaiting(c, qz) ? (gradeQueued(qz) ? esc(sayContinue()) + "就开始批改，批好后会显示讲解。" : "正在批改，批好后会显示讲解。") : "没答完，留到下次。") + "</p>";
+    }
+    return fixBlockHtml(c, qz, h) + (c.sum ? '<section class="sum" data-how="' + h + '">' + sumRows(c) + "</section>" : '<p class="fine alone">都答对了，原文和要点在概念页看。</p>');
   }
   function openRow(cid, focusFix, h) {
     var st = NET.state(), qz = st && st.quiz, hit = findConcept(qz, cid); if (!hit) return;
     var c = hit.c, b = $('[data-row="' + CSS.escape(cid) + '"]'); if (!b) return;
     var o = b.nextElementSibling; h = h || how;
     if (toggle(b, focusFix)) {
-      o.innerHTML = c.name == null && !c.sum
-        ? '<p class="fine alone">' + (cWaiting(c, qz) ? "正在批改，批好后会显示讲解。" : "没答完，留到下次。") + "</p>"
-        : fixBlockHtml(c, qz, h) + (c.sum ? '<section class="sum" data-how="' + h + '">' + sumRows(c) + "</section>" : '<p class="fine alone">都答对了，原文和要点在概念页看。</p>');
+      o.innerHTML = settleOpenHtml(c, qz, h);
       $$(".fix textarea", o).forEach(grow); tick();
     }
     if (focusFix) { var ta = $(".fix textarea", o); if (ta) ta.focus({ preventScroll: true }); reveal(b, 0); }
@@ -590,12 +637,13 @@
       if (r.msg) setCustomStrip("bad", "misconceived", esc(r.msg)); else syncStrip();
     });
   }
-  function syncSettle(qz, prevQz) {
+  function syncSettle(qz, prevQz, forceAll) {
     if (!qz || SO.quizId !== qz.id) return settle();
     var act = document.activeElement, editKey = act && act.closest(".fix") ? act.closest(".fix").dataset.fkey : "", openRest = !!$(".s-rest .item[data-open]");
+    var queuedChanged = forceAll || Boolean(prevQz && prevQz.grading && prevQz.grading.queued) !== Boolean(qz.grading && qz.grading.queued);
     (qz.concepts || []).forEach(function (c, i) {
       var prevC = prevQz && (prevQz.concepts || []).find(function (x) { return x.id === c.id; });
-      if (prevC && JSON.stringify(prevC) === JSON.stringify(c)) return;
+      if (!queuedChanged && prevC && JSON.stringify(prevC) === JSON.stringify(c)) return;
       var itemEl = $('[data-item="' + CSS.escape(c.id) + '"]');
       if (!cWaiting(c, qz) && cNeedsFix(c) && SO.fixIds.indexOf(c.id) < 0 && !openRest && !pointerDown) {
         SO.fixIds.push(c.id);
@@ -612,9 +660,34 @@
       $(".srow", itemEl).replaceWith(newRow); mark(newRow, "remote");
       if (wasOpen) {
         var openBox = $(".open", itemEl);
-        if (!(editKey && openBox.querySelector('.fix[data-fkey="' + CSS.escape(editKey) + '"]'))) {
-          openBox.innerHTML = c.name == null && !c.sum ? '<p class="fine alone">正在批改，批好后会显示讲解。</p>' : fixBlockHtml(c, qz, "remote") + (c.sum ? '<section class="sum" data-how="remote">' + sumRows(c) + "</section>" : '<p class="fine alone">都答对了，原文和要点在概念页看。</p>');
+        /* 按回车交订正后光标还在框里，已经交掉的不算正在写 */
+        var editing = (c.fixes || []).some(function (f) { return f.key === editKey && f.st === "todo"; });
+        if (!(editing && openBox.querySelector('.fix[data-fkey="' + CSS.escape(editKey) + '"]'))) {
+          openBox.innerHTML = settleOpenHtml(c, qz, "remote");
           $$(".fix textarea", openBox).forEach(grow);
+        } else {
+          /* 保留正在输入的订正框，原地同步其他订正状态和小结署名 */
+          $$('.sum .row[data-by="claude"] .who', openBox).forEach(function (w) { w.textContent = clientLabel(); });
+          var fixes = c.fixes || [], lastTodo = -1;
+          fixes.forEach(function (f, fi) { if (f.st === "todo") lastTodo = fi; });
+          fixes.forEach(function (f, fi) {
+            if (f.key === editKey) return;
+            var el = openBox.querySelector('.fix[data-fkey="' + CSS.escape(f.key) + '"]');
+            var html = fixOneHtml(c, f, fi, lastTodo, qz, "none");
+            if (!el) {
+              if (html) {
+                var sum = $(".sum", openBox);
+                if (sum) sum.insertAdjacentHTML("beforebegin", html); else openBox.insertAdjacentHTML("beforeend", html);
+                $$(".fix textarea", openBox).forEach(grow);
+              }
+              return;
+            }
+            if (!html) el.remove();
+            else {
+              var box = document.createElement("div"); box.innerHTML = html;
+              if (box.firstElementChild) { el.replaceWith(box.firstElementChild); $$(".fix textarea", openBox).forEach(grow); }
+            }
+          });
         }
       }
     });
@@ -623,17 +696,25 @@
   ARC.refresh.quiz = function (next, prev) {
     if (Q.busy) return;
     var qz = next && next.quiz, pqz = prev && prev.quiz;
-    if (!qz) { if (!page.classList.contains("p-start") || $(".p-start .mark.wait")) startCard(); return; }
-    if (qz.st === "making") { if (!page.classList.contains("p-start") || !$(".p-start .mark.wait")) makingQuiz(qz); return; }
+    var clientChanged = !!(prev && prev.client && next && next.client && (prev.client.id !== next.client.id || prev.client.mode !== next.client.mode));
+    if (!qz) { if (!page.classList.contains("p-start") || $(".p-start .mark.wait") || clientChanged) startCard(); return; }
+    if (qz.st === "making") { if (!page.classList.contains("p-start") || !$(".p-start .mark.wait") || Boolean(pqz && pqz.queued) !== Boolean(qz.queued) || clientChanged) makingQuiz(qz); return; }
     if (pqz && pqz.st === "making" && qz.st === "ask") {
       Q = { quizId: qz.id, key: qz.order[0] || "", phase: "ask", sel: -1, keptDraft: "", wantStart: false, busy: false, midDone: 0 };
       page.className = "page p-quiz"; page.dataset.how = "remote"; quiz(); counts(); return;
     }
-    if (page.classList.contains("p-settle")) return syncSettle(qz, pqz);
+    /* 停在上一组的结果页时，别的页面开了新的一组 */
+    if (page.classList.contains("p-settle") && qz.st === "ask" && qz.id !== SO.quizId) { mood(null); page.dataset.how = "remote"; quiz(); counts(); return; }
+    if (page.classList.contains("p-settle")) return syncSettle(qz, pqz, clientChanged);
     if (Q.wantStart && qz.st === "done") return;
     if (qz.id !== Q.quizId) return quiz();
     if (pqz && pqz.grading && !qz.grading && qz.st === "ask") Q.midDone = pqz.grading.n || 1;
     var hit = Q.key && Q.key.indexOf("teach:") !== 0 ? findItem(qz, Q.key) : null;
+    if (clientChanged && hit) {
+      var tip = $(".work .tip"); if (tip && hit.q.type === "essay") tip.textContent = "想拍照的话，在 " + clientLabel() + " 对话里发照片，写上 " + hit.c.id + "。";
+      $$('.sum .row[data-by="claude"] .who').forEach(function (w) { w.textContent = clientLabel(); });
+      if (Q.phase === "judged" && hit.q.type === "fill" && hit.q.st === "wait" && hit.q.via !== "photo" && hit.q.via !== "chat") renderAnswerWork(hit.q, "none", Q.keptDraft);
+    }
     if (Q.phase === "ask" && hit) {
       if (hit.q.st !== "todo") {
         var ta = $("#ans"); Q.keptDraft = ta ? ta.value.trim() : ""; Q.phase = "judged"; page.dataset.phase = "judged";
@@ -651,7 +732,7 @@
   /* 对局：只在对话里答，网页增量同步 */
   function G(s) { return T && T.root ? $(s, T.root) : null; }
   function turnEl(t, h) {
-    var n = document.createElement("div"), side = t.kind === "question" || t.kind === "reply", who = t.by === "me" ? (t.kind === "question" ? "我问" : "我答") : "Claude";
+    var n = document.createElement("div"), side = t.kind === "question" || t.kind === "reply", who = t.by === "me" ? (t.kind === "question" ? "我问" : "我答") : esc(clientLabel());
     n.className = "turn" + (side ? " side" : ""); n.dataset.by = t.by || "claude"; if (h) n.dataset.how = h;
     n.innerHTML = '<div class="who">' + who + '</div><div class="txt">' + (t.photo ? '<p class="fine ph">' + icon("image") + "发了照片，认出来是</p>" : "") + (t.lead ? '<p class="verdict">' + mdInline(t.lead) + "</p>" : "") + '<div class="' + (t.by === "me" ? "a" : "why") + '">' + md(t.text || "") + "</div></div>";
     return n;
@@ -673,17 +754,18 @@
   function live(animate) {
     if (!T || !T.root || NET.isExport) return;
     var n = G(".live"), d = NET.state() && NET.state().drill; if (!n || !d) return;
-    /* 对局的记录不靠等待命令，刚有动静就说明会话还开着 */
+    /* 对局的记录不靠等待命令，自动模式刚有动静就说明会话还开着；手动模式不报会话已关 */
     var gone = C.st === "off" && NET.serverNow() - NET.toMs(d.since) > 6e5;
     var k = C.st === "down" ? "down" : gone ? "off" : (d.st === "wait" ? "wait" : "turn");
+    var cl = esc(clientLabel()), drillCmd = skillCmd("arc-socratic-drill"), dashCmd = skillCmd("arc-dashboard");
     var x = {
-      turn: ["chat", "轮到你答", "回 Claude 对话里写，也可以拍照发过去。要提示、要讲解、想认输，都在那边说。"],
-      wait: ["pending", '<span class="tick" data-since="' + esc(d.since || "") + '">Claude 正在看你的回答，已等 1 秒</span>', "可以先去看别的，有结果会在这里更新。"],
-      off: ["unlink", "Claude 会话关了", "做到哪都记着。回 Claude 运行这条命令接着做。", "/arc-socratic-drill"],
-      down: ["unlink", "服务停了，这里不再更新", "对话里照常能答。要重开网页，回 Claude 运行这条命令。", "/arc-dashboard"]
+      turn: ["chat", "轮到你答", "回 " + cl + " 对话里写，也可以拍照发过去。要提示、要讲解、想认输，都在那边说。"],
+      wait: ["pending", '<span class="tick" data-since="' + esc(d.since || "") + '">' + cl + " 正在看你的回答，已等 1 秒</span>", "可以先去看别的，有结果会在这里更新。"],
+      off: ["unlink", cl + " 会话关了", "做到哪都记着。回 " + cl + " 运行这条命令接着做。", drillCmd],
+      down: ["unlink", "服务停了，这里不再更新", "对话里照常能答。要重开网页，回 " + cl + " 运行这条命令。", dashCmd]
     }[k];
     var changed = n.dataset.st !== k; n.dataset.st = k;
-    n.innerHTML = '<span class="lamp">' + icon(x[0]) + '</span><div class="lt"><p class="lh">' + x[1] + '</p><p class="fine">' + x[2] + "</p></div>" + (x[3] ? '<div class="cmd"><code>' + x[3] + "</code>" + btn("s sm", "复制", "", 'data-copy="' + x[3] + '"') + "</div>" : "");
+    n.innerHTML = '<span class="lamp">' + icon(x[0]) + '</span><div class="lt"><p class="lh">' + x[1] + '</p><p class="fine">' + x[2] + "</p></div>" + (x[3] ? '<div class="cmd"><code>' + esc(x[3]) + "</code>" + btn("s sm", "复制", "", 'data-copy="' + esc(x[3]) + '"') + "</div>" : "");
     tick(); if (animate && changed) play(n, "remote");
   }
   function near() { var f = G(".flow"); return f && (f.scrollHeight - f.scrollTop - f.clientHeight <= 64); }
@@ -779,22 +861,36 @@
   function grow(t) { if (!t || t.rows < 2) return; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
   function preview(t) {
     var fld = t.closest(".field"), p = fld && $(".pre", fld); grow(t);
-    if (p) { var bad = wrongAt(t.value); p.innerHTML = bad ? '<span class="wrong">' + esc(t.value.slice(0, bad - 1)) + "<mark>" + esc(t.value[bad - 1]) + "</mark>" + esc(t.value.slice(bad)) + '</span><span class="fine">第 ' + bad + " 个字符的括号没配上</span>" : plainTex(t.value); }
+    if (p) { var bad = wrongAt(t.value); p.innerHTML = bad ? '<span class="wrong">' + esc(t.value.slice(0, bad - 1)) + "<mark>" + esc(t.value[bad - 1]) + "</mark>" + esc(t.value.slice(bad)) + '</span><span class="fine">第 ' + bad + " 个字符的括号没配上</span>" : texPreview(t.value); }
     if (t.id === "ans") mainBtn();
   }
 
-  var C = { st: "on", rawSt: "on", n: 0, since: "" };
+  var C = { st: "on", rawSt: "on", mode: "auto", pending: 0, stale: 0, n: 0, since: "" };
   function effectiveConn(rawSt, lk) {
-    if (rawSt !== "busy") return rawSt;
-    var ms = NET.toMs(lk && lk.since);
-    return ms && Math.floor((NET.serverNow() - ms) / 1000) >= 45 ? "slow" : "busy";
+    if (rawSt === "busy") {
+      var ms = NET.toMs(lk && lk.since);
+      return ms && Math.floor((NET.serverNow() - ms) / 1000) >= 45 ? "slow" : "busy";
+    }
+    if (rawSt === "manual") {
+      if (lk && lk.pending > 0) return "todo";
+      if (lk && lk.stale > 0) return "stale";
+      return "manual";
+    }
+    return rawSt;
   }
   function renderConnBtn() {
     if (NET.isExport) return;
     var b = $(".conn"); if (!b) return;
-    var st = C.st, sa = esc(C.since || ""); b.dataset.st = st === "moved" ? "down" : st;
-    var text = { on: "Claude 在线", busy: '<b class="tick" data-since="' + sa + '">' + (C.n ? C.n + " 题，" : "已等 ") + "1 秒</b>", slow: '<b class="tick" data-since="' + sa + '">看一眼 Claude 窗口，45 秒</b>', off: "Claude 会话关了", down: "服务停了", moved: "服务重开过" }[st] || "Claude 在线";
-    b.innerHTML = icon(st === "busy" || st === "slow" ? "pending" : st === "on" ? "link" : "unlink") + "<span>" + text + "</span>";
+    var st = C.st, sa = esc(C.since || ""), cl = esc(clientLabel());
+    b.dataset.st = st === "moved" ? "down" : (st === "todo" || st === "stale") ? "slow" : st === "manual" ? "on" : st;
+    var text = {
+      on: cl + " 在线", manual: cl + " 手动", todo: "待说继续", stale: "待恢复",
+      busy: '<b class="tick" data-since="' + sa + '">' + (C.n ? C.n + " 题，" : "已等 ") + "1 秒</b>",
+      slow: '<b class="tick" data-since="' + sa + '">看一眼 ' + cl + " 窗口，45 秒</b>",
+      wait: "等待连接", off: cl + " 会话关了", down: "服务停了", moved: "服务重开过"
+    }[st] || (cl + " 在线");
+    var icn = (st === "wait" || st === "busy" || st === "slow" || st === "todo" || st === "stale") ? "pending" : (st === "on" || st === "manual") ? "link" : "unlink";
+    b.innerHTML = icon(icn) + "<span>" + text + "</span>";
     tick(); moveInk();
   }
   function strip(kind, icn, text, act, attr) {
@@ -808,14 +904,25 @@
     if (NET.isExport) return strip(null);
     if (NET.isMoved()) return strip("wait", "link", "已在新页面打开，草稿会带过去，这一页可以关了。");
     if (NET.uncertain()) return strip("bad", "pending", "不确定有没有交上，正在核对。先别重交，你写的字还在。");
-    if (C.st === "down") return strip("bad", "unlink", "服务停了，还没交出去。字存在这个浏览器里，回 Claude 运行 <code>/arc-dashboard</code> 重开。", "复制命令", 'data-copy="/arc-dashboard"');
+    var cl = esc(clientLabel()), dashCmd = skillCmd("arc-dashboard");
+    if (C.st === "down") return strip("bad", "unlink", "服务停了，还没交出去。字存在这个浏览器里，回 " + cl + " 运行 <code>" + esc(dashCmd) + "</code> 重开。", "复制命令", 'data-copy="' + esc(dashCmd) + '"');
     var st = NET.state(), f = S.page === "quiz" && st && st.failed && st.failed.quiz;
     if (f) { var again = st.quiz && st.quiz.waiting > 0; return strip("bad", "misconceived", (again ? "没批成：" : "题没出成：") + mdInline(f), again ? "再批一次" : "", 'data-do="now"'); }
-    if (C.st === "off") return strip("wait", "unlink", "Claude 会话关了，答案已存好。回 Claude 运行 <code>/arc-dashboard</code> 后接着批。", "复制命令", 'data-copy="/arc-dashboard"');
+    if (C.st === "off") return strip("wait", "unlink", cl + " 会话关了，答案已存好。回 " + cl + " 运行 <code>" + esc(dashCmd) + "</code> 后接着批。", "复制命令", 'data-copy="' + esc(dashCmd) + '"');
     if (customStrip) return strip(customStrip.kind, customStrip.icn, customStrip.text, customStrip.act, customStrip.attr);
+    if (C.st === "todo") return strip("wait", "pending", "已交好，回 " + cl + " 说一声「继续」就开始处理" + (C.pending > 1 ? "（共 " + C.pending + " 项待处理）" : "") + "。");
+    if (C.st === "stale") return strip("wait", "pending", "超过 10 分钟没有进展，回 " + cl + " 说一声「继续」恢复处理。");
     strip(null);
   }
-  function conn(rawSt, lk) { C.rawSt = rawSt; C.n = (lk && lk.n) || 0; C.since = (lk && lk.since) || ""; C.st = effectiveConn(rawSt, lk); renderConnBtn(); syncStrip(); updateSaved(); live(false); }
+  function conn(rawSt, lk) {
+    C.rawSt = rawSt; C.n = (lk && lk.n) || 0; C.since = (lk && lk.since) || "";
+    C.mode = (lk && lk.mode) || clientInfo().mode || "auto";
+    C.pending = (lk && lk.pending) || 0; C.stale = (lk && lk.stale) || 0;
+    C.st = effectiveConn(rawSt, lk);
+    renderConnBtn();
+    var cm = $(".connbox .menu"); if (cm) cm.innerHTML = connMenuHtml();
+    syncStrip(); updateSaved(); live(false); tick();
+  }
   function tick() {
     var now = NET.serverNow();
     $$(".tick[data-since]").forEach(function (t) {
@@ -825,7 +932,7 @@
     });
     if (!NET.isExport && C.rawSt === "busy" && C.st !== "slow" && C.since && Math.floor((now - NET.toMs(C.since)) / 1000) >= 45) {
       C.st = "slow"; renderConnBtn();
-      var cm = $(".connbox .menu"); if (cm) cm.innerHTML = "<p>45 秒没有进展。看一眼 Claude 窗口，它可能在等你确认权限。</p>";
+      var cm = $(".connbox .menu"); if (cm) cm.innerHTML = connMenuHtml();
     }
   }
   setInterval(tick, 500);
@@ -842,13 +949,25 @@
     if (had) return null;
     m = document.createElement("div"); m.className = "menu"; m.dataset.how = how; m.innerHTML = html; box.append(m); $("button", box).setAttribute("aria-expanded", "true"); return m;
   }
+  function connMenuHtml() {
+    var cl = esc(clientLabel()), clFull = esc(clientFullLabel()), dashCmd = skillCmd("arc-dashboard");
+    var cmd = '<div class="cmd"><code>' + esc(dashCmd) + "</code>" + btn("s sm", "复制", "", 'data-copy="' + esc(dashCmd) + '"') + "</div>";
+    var extraPending = C.pending > 0 && isManual() ? '<p class="fine">另有 ' + C.pending + " 项待领取，这批处理完后回 " + cl + " 说「继续」。</p>" : '<p class="fine">可以先去做别的，批完会在页签上提醒。</p>';
+    return {
+      on: "<p>" + clFull + " 在线，没有在批的题。</p>",
+      manual: "<p>" + clFull + " 当前为手动接单，没有待处理的任务。</p><p class=\"fine\">在网页点出题或交卷后，回 " + cl + " 说一声「继续」就会开始处理。</p>",
+      todo: "<p>有 " + C.pending + " 项任务已交好，正在等你。</p><p class=\"fine\">回 " + cl + " 说一声「继续」就开始处理。</p>",
+      stale: "<p>有任务超过 10 分钟没有进展。</p><p class=\"fine\">回 " + cl + " 说一声「继续」恢复，或看一眼 " + cl + " 窗口。</p>",
+      busy: '<p class="tick" data-since="' + esc(C.since) + '">正在处理 ' + (C.n || 1) + " 题，已等 1 秒</p>" + extraPending,
+      slow: "<p>45 秒没有进展。看一眼 " + cl + " 窗口，它可能在等你确认权限。</p>",
+      wait: "<p>" + cl + " 还没连上，一般几秒就好。</p><p class=\"fine\">一直没连上，就回 " + cl + " 运行这条命令。</p>" + cmd,
+      off: "<p>答案都存好了。回 " + cl + " 运行这条命令，会接着批。</p>" + cmd,
+      down: "<p>本机服务停了。字存在这个浏览器里，回 " + cl + " 运行这条命令重开。</p>" + cmd,
+      moved: "<p>服务重开过，已在新页面打开。本地草稿会带过去，这一页可以关了。</p>"
+    }[C.st] || ("<p>" + clFull + " 在线。</p>");
+  }
   function connMenu() {
-    var cmd = '<div class="cmd"><code>/arc-dashboard</code>' + btn("s sm", "复制", "", 'data-copy="/arc-dashboard"') + "</div>";
-    pop($(".connbox"), {
-      on: "<p>Claude 在线，没有在批的题。</p>", busy: '<p class="tick" data-since="' + esc(C.since) + '">正在批 ' + (C.n || 1) + ' 题，已等 1 秒</p><p class="fine">可以先去做别的，批完会在页签上提醒。</p>',
-      slow: "<p>45 秒没有进展。看一眼 Claude 窗口，它可能在等你确认权限。</p>", off: "<p>答案都存好了。回 Claude 运行这条命令，会接着批。</p>" + cmd,
-      down: "<p>本机服务停了。字存在这个浏览器里，回 Claude 运行这条命令重开。</p>" + cmd, moved: "<p>服务重开过，已在新页面打开。本地草稿会带过去，这一页可以关了。</p>"
-    }[C.st] || "<p>Claude 在线。</p>");
+    pop($(".connbox"), connMenuHtml());
     tick();
   }
   function topicMenu() {
@@ -926,6 +1045,12 @@
       if (ARC.onTopic) ARC.onTopic(); page.dataset.how = "none"; (ARC.pages[S.page] || ARC.pages.today)(); page.scrollTop = 0; sync(true); return;
     }
     if (!prev) { page.dataset.how = "key"; (ARC.pages[S.page] || ARC.pages.today)(); sync(true); return; }
+    var clientChanged = !!(prev.client && next && next.client && (prev.client.id !== next.client.id || prev.client.prefix !== next.client.prefix || prev.client.mode !== next.client.mode));
+    if (clientChanged) {
+      delete KEEP.drill;
+      var cm = $(".connbox .menu"); if (cm) { cm.innerHTML = connMenuHtml(); tick(); }
+      if (T && T.root && T.root.isConnected) $$('.turn[data-by="claude"] .who', T.root).forEach(function (w) { w.textContent = clientLabel(); });
+    }
     resolveUncertain(next); checkNotes(next, prev);
     if (ARC.refresh[S.page]) ARC.refresh[S.page](next, prev, reason);
   }
@@ -947,9 +1072,11 @@
     });
   }
   function copyText(txt, b) {
-    var ac = $(".act", b), was = b.dataset.was = b.dataset.was || ac.textContent;
-    ac.textContent = b.dataset.done || "已复制"; setTimeout(function () { ac.textContent = was; }, 4000); play(b);
-    if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(function () {});
+    var ac = $(".act", b), was = b.dataset.was = b.dataset.was || ac.textContent, okMsg = b.dataset.done || "已复制";
+    var done = function (msg) { ac.textContent = msg; setTimeout(function () { ac.textContent = was; }, 4000); play(b); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { done(okMsg); }, function () { done("复制失败，请手选"); });
+    } else done("请手动复制");
   }
 
   document.addEventListener("click", function (e) {
@@ -1030,6 +1157,7 @@
     setCustomStrip: setCustomStrip, clearCustomStrip: clearCustomStrip, note: note, ask: ask, pop: pop, tick: tick, mood: mood,
     sbar: sbar, counts: counts, keep: KEEP, turnEl: turnEl, statusRows: statusRows, startQuiz: startQuiz,
     how: function (h) { if (h) how = h; return how; }, swap: swap, toggle: toggle, sync: sync, ensure: ensure, play: play, roll: roll, one: one,
+    clientLabel: clientLabel, isManual: isManual, isQueued: isQueued, sayContinue: sayContinue, skillCmd: skillCmd,
     resetDrill: function () { T = null; delete KEEP.drill; }
   });
   Object.assign(ARC.pages, { today: today, quiz: quiz, drill: drill });

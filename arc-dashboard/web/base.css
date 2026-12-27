@@ -10,7 +10,7 @@ textarea, input { outline: 0; min-width: 0; } textarea { display: block; width: 
 textarea::placeholder, input::placeholder { color: var(--sub); opacity: 1; }
 :focus-visible { outline: 2px solid var(--focus, var(--main)); outline-offset: 2px; } :is(input, textarea):focus-visible { outline: 0; }
 .i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -2.5px; } .i.solid { fill: currentColor; }
-.katex { font-size: 1.04em; } .eq { display: block; overflow-x: auto; overflow-y: hidden; padding: 2px 0; } .eq .katex-display { margin: .4em 0; }
+.katex { font-size: 1.04em; } .eq { display: block; overflow-x: auto; overflow-y: hidden; padding: 2px 0; } .eq .katex-display { margin: .4em 0; } :is(.cmp, .pre, .a) .katex-display, :is(.cmp, .pre, .a) .katex-display > .katex { text-align: left; }
 
 /* 结构 */
 #app { position: relative; isolation: isolate; display: grid; height: 100dvh; grid-template: "top" auto "strip" auto "page" minmax(0, 1fr) / minmax(0, 1fr); color: var(--ink); font-size: 16px; line-height: 1.7; }
@@ -25,7 +25,7 @@ textarea::placeholder, input::placeholder { color: var(--sub); opacity: 1; }
 .opt { position: relative; display: flex; align-items: center; width: 100%; text-align: left; } .opt .o { flex: 1; min-width: 0; } .opt .k { position: relative; }
 .foot { display: flex; align-items: center; } .foot .l { display: flex; align-items: center; flex: 1; }
 .mark { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .mark.ok { color: var(--ok); } .mark.bad { color: var(--bad); } .mark.wait { color: var(--wait); }
-.cmp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+.cmp { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; } .cq { grid-column: 1 / -1; color: var(--sub); font-size: .9em; line-height: 1.7; }
 .cname { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .star { display: inline-flex; align-items: center; gap: 5px; color: var(--sub); white-space: nowrap; } .star[aria-pressed="true"] { color: var(--wait); }
 .drill { display: grid; height: 100%; min-height: 0; } .p-drill { overflow: hidden; }

@@ -168,7 +168,6 @@ def audit(concepts_path: Path, notes_dir: Path) -> tuple[list[str], list[str]]:
                 "应为 ☐ / ☑ / ⚠ / 待复验 @ YYYY-MM-DD"
             )
 
-    # 出处与原文回验
     products = load_product_map(notes_dir)
     if not products:
         warns.append("[W02] notes/ 下未找到产物文件,跳过原文回验")

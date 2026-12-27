@@ -1,10 +1,10 @@
 # 计划文件和总结的写法
 
-对局文件的路径、模板、首行状态标记和每轮四节全部由脚本维护，格式见同级目录 `arc-dashboard/assets/data-contract.md` 第 3 节，写入命令见同文件第 6 节。
+对局文件的路径、模板、首行状态标记和每轮四节全部由脚本维护，格式见同级目录 `arc-dashboard/assets/data-contract.md` 第 3 节，写入命令见 `arc-dashboard/assets/commands.md`「对局」一节。
 
 ## 计划文件格式
 
-存在 `.local/drill-plans/` 下，与脚本生成的对局文件同名，只给 Claude 看，绝不外露。目录不存在则创建。
+存在 `.local/drill-plans/` 下，与脚本生成的对局文件同名，只给助手自己看，绝不外露。目录不存在则创建。
 
 ```markdown
 # 计划：{题目短名}

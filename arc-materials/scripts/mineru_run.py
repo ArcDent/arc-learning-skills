@@ -10,6 +10,8 @@ token 从 .local/mineru-token 沿目录向上找，600 权限，git 忽略。
 上传请求不能带 Content-Type，OSS 预签名对此敏感，urllib 和 curl -F 会 403。
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import pathlib

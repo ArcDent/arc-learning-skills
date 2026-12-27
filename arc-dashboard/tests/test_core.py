@@ -87,6 +87,115 @@ class Fixture(unittest.TestCase):
 
 
 class CoreTests(Fixture):
+    def test_detect_client(self):
+        self.assertIsNone(core.detect_client(env={}))
+        self.assertEqual(core.detect_client(env={'CLAUDECODE': '1', 'CLAUDE_CODE_ENTRYPOINT': 'cli'}),
+                         dict(client='claude', mode='auto', session=None))
+        self.assertEqual(core.detect_client(env={'ANTIGRAVITY_AGENT': '1'})['client'], 'agy')
+        env = dict(CODEX_THREAD_ID='thread', CLAUDECODE='1', ANTIGRAVITY_AGENT='1')
+        codex = dict(client='codex', mode='manual', session=core.digest('codex:thread')[:16])
+        self.assertEqual(core.detect_client(env=env), codex)
+        env.update(ARC_CLIENT='agy', ANTIGRAVITY_CONVERSATION_ID='chat')
+        self.assertEqual(core.detect_client(env=env), dict(client='agy', mode='auto', session=core.digest('agy:chat')[:16]))
+        self.assertEqual(core.detect_client('codex', env), codex)
+        self.assertIsNone(core.detect_client('claude', env)['session'])
+        self.assertFalse(core.owner_matches(codex, None))
+        self.assertFalse(core.owner_matches(codex, core.detect_client('codex', {})))
+        agent = self.call('claim_owner', None)
+        self.assertTrue(core.owner_matches(agent, None))
+        self.assertEqual(self.call('claim_owner', None)['generation'], agent['generation'] + 1)
+        self.assertEqual((self.root / core.ARC / 'owner.json').stat().st_mode & 0o777, 0o600)
+
+    def test_manual_queue(self):
+        self.call('claim_owner', core.detect_client('codex', {}))
+        idle = dict(st='manual', n=0, since=None, mode='manual', pending=0, stale=0)
+        self.assertEqual(self.state()['link'], idle)
+        self.call('gaps', TOPIC, 'add', desc='漏洞甲')
+        self.call('gaps', TOPIC, 'add', desc='漏洞乙')
+        self.call('make_problems', TOPIC, dict(gap=self.state()['gaps'][0]['id']))
+        self.call('quiz_start', TOPIC, 3)
+        s = self.state()
+        self.assertEqual(s['link'], dict(idle, pending=2, since=s['making']['since']))
+        self.assertTrue(s['quiz']['queued'] and s['making']['queued'])
+        self.assertEqual([g['queued'] for g in s['gaps']], [True, False])
+        practice, quiz = self.call('take')['jobs']
+        self.call('problem_progress', practice['id'], 1)
+        stamp = self.call('local', 'jobs/' + practice['id'])['since']
+        s = self.state()
+        self.assertEqual(s['link'], dict(idle, st='busy', n=4, since=stamp))
+        self.assertFalse(s['quiz']['queued'] or s['making']['queued'] or s['gaps'][0]['queued'])
+        with patch('arc_core.time.time', return_value=core.time.time() + 601):
+            self.assertEqual(self.state()['link'], dict(idle, stale=2))
+        self.call('quiz_put', quiz['id'], questions(quiz))
+        self.qid = s['quiz']['id']
+        self.act('answer', 1, 0)
+        self.act('grade')
+        self.assertTrue(self.state()['quiz']['grading']['queued'])
+        self.call('take')
+        self.act('answer', 2, '待批')
+        self.assertFalse(self.state()['quiz']['grading']['queued'])
+        self.call('claim_owner', core.detect_client('agy', {}))
+        self.assertTrue(self.state()['quiz']['grading']['queued'])
+
+    def test_reclaim_problems(self):
+        self.call('claim_owner', core.detect_client('claude', {}))
+        self.call('make_problems', TOPIC, dict(n=3, range='都行', level='中', kind='都行'))
+        original = self.job()
+        claim = original.pop('claim')
+        jid = original['id']
+        row = self.register(batch=jid)
+        path, excluded = '物理/problems/下一题.md', '物理/problems/其他题.md'
+        for name in (path, excluded):
+            (self.root / name).write_text('题目')
+        with (self.root / core.INDEX).open('a') as f:
+            for extra in [dict(problem_file=path), dict(problem_file='缺题'), dict(problem_file=excluded, answer_file='缺答案'),
+                          dict(problem_file=excluded, batch='其他批次'), {}]:
+                f.write(json.dumps(dict(row, **extra)) + '\n')
+        self.call('problem_progress', jid, 2)
+        before = self.call('local', 'jobs/' + jid)
+        self.assertEqual(before['claim'], claim)
+        self.assertEqual(before['data'], original)
+        self.call('export')
+        public = core.dumps(self.state()) + (self.root / 'dashboard.html').read_text()
+        self.assertNotIn('"claim"', public)
+        self.assertNotIn(claim, public)
+        self.call('claim_owner', core.detect_client('codex', {}))
+        after = self.call('local', 'jobs/' + jid)
+        self.assertEqual(after, dict({k: v for k, v in before.items() if k not in ('by', 'gen', 'claim')}, st='new'))
+        fresh = self.job()
+        self.assertNotEqual(fresh.pop('claim'), claim)
+        self.assertEqual(fresh, dict(original, done=2, done_files=sorted([path, row['problem_file']])))
+        self.assertEqual(self.call('local', 'jobs/' + jid)['data'], original)
+
+    def test_problem_validation_and_names(self):
+        self.call('gaps', TOPIC, 'add', desc='漏项')
+        gap = self.state()['gaps'][0]['id']
+        self.call('make_problems', TOPIC, dict(gap=gap))
+        job = self.job()
+        self.assertNotIn('claim', job)
+        data = dict(title='题:\\名\n甲', topics=['D-001'], difficulty='易', question_type='判断',
+                    cognitive_level='理解', source='self', stem='题目', answer='解答')
+        for invalid in [dict(title=' '), dict(topics=[]), dict(topics=['']), dict(topics=['D-002']),
+                        dict(difficulty='低'), dict(question_type='填空'), dict(cognitive_level='其他'),
+                        dict(source=''), dict(stem=None), dict(answer='')]:
+            with self.subTest(invalid=invalid), self.assertRaises(core.Error):
+                self.call('problem_put', job['id'], dict(data, **invalid))
+        self.assertFalse((self.root / core.INDEX).exists())
+        base = core.today() + '-题／／名 甲'
+        p = self.folder / 'problems' / (base + '.md')
+        a = self.root / '.local/answers' / (base + '-2.md')
+        for path in (p, a):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('保留')
+        for count in (1, 2):
+            result = self.call('problem_put', job['id'], data)
+            self.assertEqual(result['count'], count)
+            for key in ('problem_file', 'answer_file'):
+                self.assertEqual(Path(result[key]).name, f'{base}-{count + 2}.md')
+        self.assertEqual([p.read_text(), a.read_text()], ['保留', '保留'])
+        for line in (self.root / core.INDEX).read_text().splitlines():
+            self.assertEqual(json.loads(line)['gap'], gap)
+
     def test_permissions(self):
         self.list.chmod(0o644)
         mask = os.umask(0o027)

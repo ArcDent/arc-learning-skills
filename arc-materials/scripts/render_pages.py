@@ -5,7 +5,7 @@
 """渲染 PDF 指定页为 png，供逐符号对照抽查。
 
 用法：uv run render_pages.py 输入.pdf 3 16 17，页码从 1 起
-png 路径逐行打印，供 Read 直读对照。
+png 路径逐行打印，供客户端看图工具直读对照。
 """
 
 import argparse

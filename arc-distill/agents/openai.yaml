@@ -1,0 +1,5 @@
+interface:
+  display_name: "提炼概念"
+  short_description: "从课题 notes/ 里的 markdown 提炼概念清单并标出重点概念"
+policy:
+  allow_implicit_invocation: false

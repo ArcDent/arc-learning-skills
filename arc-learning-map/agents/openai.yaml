@@ -1,0 +1,5 @@
+interface:
+  display_name: "学习地图"
+  short_description: "列出全部 arc skill 的职责、调用方式和三个做题类 skill 的区别"
+policy:
+  allow_implicit_invocation: false
