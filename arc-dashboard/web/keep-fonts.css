@@ -7,7 +7,7 @@
 #app#app .katex .mathit{font-family:KaTeX_Main!important}
 #app#app .katex .mathbf{font-family:KaTeX_Main!important}
 #app#app .katex .boldsymbol{font-family:KaTeX_Math!important}
-#app#app .katex .amsrm,#app#app .katex .mathbb,#app#app .katex .textbb{font-family:KaTeX_AMS!important}
+#app#app .katex .amsrm,#app#app .katex .mathbb,#app#app .textbb{font-family:KaTeX_AMS!important}
 #app#app .katex .mathcal{font-family:KaTeX_Caligraphic!important}
 #app#app .katex .mathfrak,#app#app .katex .textfrak{font-family:KaTeX_Fraktur!important}
 #app#app .katex .mathboldfrak,#app#app .katex .textboldfrak{font-family:KaTeX_Fraktur!important}
@@ -25,4 +25,5 @@
 #app#app .katex .delimsizing.mult .delim-size4>span{font-family:KaTeX_Size4!important}
 #app#app .katex .op-symbol.small-op{font-family:KaTeX_Size1!important}
 #app#app .katex .op-symbol.large-op{font-family:KaTeX_Size2!important}
+#app#app .katex .cjk_fallback{font-family:var(--ui)!important}
 #app#app .katex :where(.base,.strut,.mord,.mrel,.mbin,.mop,.mopen,.mclose,.mpunct,.minner,.mspace,.vlist,.vlist-t,.vlist-r,.vlist-s,.msupsub,.mfrac,.mtight,.sizing,.pstrut,.nulldelimiter,.frac-line,.sqrt,.accent,.accent-body){font-family:KaTeX_Main,'Times New Roman',serif}
