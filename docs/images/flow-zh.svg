@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" role="img" aria-labelledby="t d" lang="zh-Hans">
+<title id="t">从讲义到会做题</title><desc id="d">arc-materials 把课程文件转成 markdown，arc-distill 提炼概念清单，arc-concept-quiz 逐个检验概念，隔天复验通过才算掌握。答错的记进 arc-gaps，arc-examiner 针对漏洞出练习题，arc-socratic-drill 在对话里引导你做出来。</desc>
+<style>
+.n{font:600 20px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;fill:#FFF4F9}
+.d{font:400 18px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;fill:#E6C5D7}
+.b{font:600 20px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;fill:#FFF4F9}
+.w{font:400 17px "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;fill:#E6C5D7}
+.f{font:400 16px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;fill:#E6C5D7}
+.h{font:500 50px "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;fill:#FFF4F9}
+.m{font:400 20px "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;fill:#F3C877}
+.ic{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.l{fill:none;stroke:#FFF4F9;stroke-opacity:.62;stroke-width:2.4;stroke-linecap:round}
+.g{fill:none;stroke:#F3C877;stroke-opacity:.85;stroke-width:2.4;stroke-linecap:round}
+.c{fill:none;stroke-width:5;stroke-linecap:round;stroke-dasharray:3 97;stroke-dashoffset:3;opacity:0}
+@media (prefers-reduced-motion:no-preference){
+.c{opacity:.95;animation:go 9s linear infinite}
+.c2{animation-duration:12s}
+@keyframes go{from{stroke-dashoffset:3}to{stroke-dashoffset:-97}}
+}
+</style>
+<defs>
+<radialGradient id="bg" cx="68%" cy="20%" r="95%"><stop offset="0" stop-color="#6A2850"/><stop offset=".45" stop-color="#4E1A3A"/><stop offset="1" stop-color="#2C0F23"/></radialGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#8FD3E0" stop-opacity=".5"/><stop offset="1" stop-color="#8FD3E0" stop-opacity="0"/></radialGradient>
+<clipPath id="card"><rect width="1200" height="720" rx="32"/></clipPath>
+<marker id="a" viewBox="-8 -6 10 12" markerWidth="10" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M-7-5L0 0L-7 5" fill="none" stroke="#FFF4F9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ag" viewBox="-8 -6 10 12" markerWidth="10" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M-7-5L0 0L-7 5" fill="none" stroke="#F3C877" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs>
+<g clip-path="url(#card)"><rect width="1200" height="720" fill="url(#bg)"/>
+<ellipse cx="1080" cy="580" rx="1085" ry="456" fill="none" stroke="#FFF4F9" stroke-opacity="0.077" stroke-width="1.5"/>
+<ellipse cx="1080" cy="580" rx="1170" ry="491" fill="none" stroke="#FFF4F9" stroke-opacity="0.069" stroke-width="1.5"/>
+<ellipse cx="1080" cy="580" rx="1255" ry="527" fill="none" stroke="#FFF4F9" stroke-opacity="0.061" stroke-width="1.5"/>
+<ellipse cx="1080" cy="580" rx="1340" ry="563" fill="none" stroke="#FFF4F9" stroke-opacity="0.053" stroke-width="1.5"/>
+<ellipse cx="1080" cy="580" rx="1425" ry="598" fill="none" stroke="#FFF4F9" stroke-opacity="0.045" stroke-width="1.5"/>
+<ellipse cx="1080" cy="580" rx="1510" ry="634" fill="none" stroke="#FFF4F9" stroke-opacity="0.037" stroke-width="1.5"/>
+<ellipse cx="1080" cy="580" rx="1595" ry="670" fill="none" stroke="#FFF4F9" stroke-opacity="0.029" stroke-width="1.5"/>
+<ellipse cx="1080" cy="580" rx="1680" ry="706" fill="none" stroke="#FFF4F9" stroke-opacity="0.021" stroke-width="1.5"/>
+</g>
+<rect x="620" y="40" width="548" height="648" rx="36" fill="#FFF4F9" fill-opacity=".06" stroke="#FFF4F9" stroke-opacity=".3" stroke-width="1.5"/>
+<g transform="translate(664 80)" class="ic" stroke="#FFF4F9"><rect x="-14" y="-11" width="28" height="22" rx="4"/><path d="M-14-4H14"/></g>
+<text class="n" x="692" y="87">arc-dashboard</text><text class="d" x="864" y="87">浏览器里的学习工作台</text>
+<text class="h" x="52" y="96">从讲义</text>
+<text class="h" x="52" y="152">到会做题</text>
+<path id="s1" class="l" d="M151.5 424.0A1000 420 0 0 1 208.0 374.4" marker-end="url(#a)"/>
+<path id="s2" class="l" d="M289.0 323.0A1000 420 0 0 1 395.0 274.0" marker-end="url(#a)"/>
+<text class="f" dy="-13"><textPath href="#s2" startOffset="50%" text-anchor="middle">notes/*.md</textPath></text>
+<path id="s3" class="l" d="M485.0 242.4A1000 420 0 0 1 722.5 187.8" marker-end="url(#a)"/>
+<text class="f" dy="-13"><textPath href="#s3" startOffset="33%" text-anchor="middle">concepts.md</textPath></text>
+<path id="s4" class="l" d="M817.0 174.8A1000 420 0 0 1 1032.0 160.5" marker-end="url(#a)"/>
+<text class="w" dy="-13"><textPath href="#s4" startOffset="50%" text-anchor="middle">隔天复验再答对</textPath></text>
+<path class="c" stroke="#8FD3E0" pathLength="100" d="M148.0 427.8A1000 420 0 0 1 1080.0 160.0"/>
+<path id="r1" class="g" d="M833.4 354.1A150 150 0 0 1 918.2 513.5" marker-end="url(#ag)"/>
+<text class="w" dy="-13"><textPath href="#r1" startOffset="50%" text-anchor="middle">针对漏洞</textPath></text>
+<path id="r2" class="g" d="M864.4 606.6A150 150 0 0 1 630.0 543.8" marker-end="url(#ag)"/>
+<path id="r3" class="g" d="M630.0 436.2A150 150 0 0 1 716.2 350.0" marker-end="url(#ag)"/>
+<text class="w" dy="-13"><textPath href="#r3" startOffset="57%" text-anchor="middle">新的漏洞</textPath></text>
+<path id="r2t" fill="none" d="M630.0 543.8A150 150 0 0 0 864.4 606.6"/>
+<text class="w" dy="28"><textPath href="#r2t" startOffset="50%" text-anchor="middle">做不出来</textPath></text>
+<path class="c c2" stroke="#F3C877" pathLength="100" d="M770.0 340.0A150 150 0 0 1 770.0 640.0A150 150 0 0 1 769.7 340.0"/>
+<text class="m" x="770" y="486" text-anchor="middle">一圈一圈</text>
+<text class="m" x="770" y="515" text-anchor="middle">把漏洞补上</text>
+<path class="g" d="M770 226.7V293.0" marker-end="url(#ag)"/>
+<text class="w" x="757" y="265.3" text-anchor="end">答错了</text>
+<g transform="translate(112 488.6)"><rect x="-27" y="-36" width="54" height="70" rx="5" fill="#B98AA5" transform="rotate(-13)"/><rect x="-27" y="-36" width="54" height="70" rx="5" fill="#E6C5D7" transform="rotate(8)"/><rect x="-27" y="-36" width="54" height="70" rx="5" fill="#FFF4F9" transform="rotate(-2)"/><g transform="rotate(-2)" fill="none" stroke="#8A2F63" stroke-width="2.6" stroke-linecap="round"><path d="M-17-23H6"/><path d="M-17-12H17M-17-3H12" stroke-opacity=".45"/><path d="M-15 22C-9 2-3 2 1 12S11 20 17 6"/></g></g>
+<text class="b" x="52" y="566.6">你的课程文件</text><text class="d" x="52" y="592.6">PDF、课件、EPUB、图片</text>
+<circle cx="1080" cy="160.0" r="86" fill="url(#glow)"/>
+<g transform="translate(248.0 347.0)"><circle r="36" fill="#2C0F23"/><circle r="36" fill="none" stroke="#FFF4F9" stroke-opacity=".2" stroke-width="2"/><circle r="36" fill="none" stroke="#8FD3E0" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="56.5 226.2" transform="rotate(-90.0)"/><g class="ic" stroke="#FFF4F9"><path d="M-10-15H5L12-8V15H-10Z"/><path d="M5-15V-8H12"/><path d="M-4-1H6M-4 5H6M-4 11H2"/></g></g>
+<g transform="translate(440.0 257.3)"><circle r="36" fill="#2C0F23"/><circle r="36" fill="none" stroke="#FFF4F9" stroke-opacity=".2" stroke-width="2"/><circle r="36" fill="none" stroke="#8FD3E0" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="113.1 226.2" transform="rotate(-90.0)"/><g class="ic" stroke="#FFF4F9"><path d="M0-17C6-8 12-2 12 5A12 12 0 0 1-12 5C-12-2-6-8 0-17Z"/><path d="M-6 6A6 6 0 0 0-1 11"/></g></g>
+<g transform="translate(770.0 180.7)"><circle r="36" fill="#2C0F23"/><circle r="36" fill="none" stroke="#FFF4F9" stroke-opacity=".2" stroke-width="2"/><circle r="36" fill="none" stroke="#8FD3E0" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="169.6 226.2" transform="rotate(-90.0)"/><g class="ic" stroke="#FFF4F9"><path d="M-15-13H15V8H-2L-9 15V8H-15Z"/><path d="M-7-3L-2 2L8-7"/></g></g>
+<g transform="translate(1080.0 160.0)"><circle r="36" fill="#2C0F23"/><circle r="36" fill="none" stroke="#FFF4F9" stroke-opacity=".2" stroke-width="2"/><circle r="36" fill="none" stroke="#8FD3E0" stroke-width="4.5" stroke-linecap="round" transform="rotate(-90.0)"/><g class="ic" stroke="#FFF4F9"><path d="M-12 1L-4 9L13-9" stroke-width="4"/></g></g>
+<g transform="translate(770.0 340.0)"><circle r="36" fill="#2C0F23"/><circle r="36" fill="none" stroke="#FFF4F9" stroke-opacity=".2" stroke-width="2"/><circle r="36" fill="none" stroke="#F3C877" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="158.3 226.2" transform="rotate(54.0)"/><g class="ic" stroke="#FFF4F9"><path d="M-13-11H-11M-4-11H13M-13 0H-11M-4 0H5M-13 11H-11M-4 11H13"/><circle cx="12" cy="0" r="1.6" fill="#F3C877" stroke="#F3C877"/></g></g>
+<g transform="translate(899.9 565.0)"><circle r="36" fill="#2C0F23"/><circle r="36" fill="none" stroke="#FFF4F9" stroke-opacity=".2" stroke-width="2"/><circle r="36" fill="none" stroke="#F3C877" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="185.5 226.2" transform="rotate(32.4)"/><g class="ic" stroke="#FFF4F9"><path d="M-14 14L-11 4L7-14L14-7L-4 11Z"/><path d="M2-9L9-2M-11 4L-4 11"/></g></g>
+<g transform="translate(620.0 490.0)"><circle r="36" fill="#2C0F23"/><circle r="36" fill="none" stroke="#FFF4F9" stroke-opacity=".2" stroke-width="2"/><circle r="36" fill="none" stroke="#F3C877" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="208.1 226.2" transform="rotate(194.4)"/><g class="ic" stroke="#FFF4F9"><path d="M-16 13H-6V5H3V-3H12V-12"/><circle cx="-11" cy="5" r="2.4" fill="#FFF4F9"/></g></g>
+<text class="n" x="282" y="399" text-anchor="start">arc-materials</text><text class="d" x="282" y="425" text-anchor="start">把文件转成 markdown</text>
+<text class="n" x="456" y="321" text-anchor="start">arc-distill</text><text class="d" x="456" y="347" text-anchor="start">提炼概念清单</text>
+<text class="n" x="822" y="225" text-anchor="start">arc-concept-quiz</text><text class="d" x="822" y="251" text-anchor="start">逐个概念问答</text>
+<text class="b" x="1080" y="230.0" text-anchor="middle">已掌握</text>
+<text class="n" x="822" y="310" text-anchor="start">arc-gaps</text><text class="d" x="822" y="336" text-anchor="start">漏洞都记在一处</text>
+<text class="n" x="952" y="563" text-anchor="start">arc-examiner</text><text class="d" x="952" y="589" text-anchor="start">出练习题</text>
+<text class="n" x="568" y="488" text-anchor="end">arc-socratic-drill</text><text class="d" x="568" y="514" text-anchor="end">在对话里引导解题</text>
+<g transform="translate(76 650)"><circle r="24" fill="#2C0F23" stroke="#FFF4F9" stroke-opacity=".45" stroke-width="2"/><path d="M9-12L3 3L-9 12L-3-3Z" fill="#8FD3E0"/><circle r="2.2" fill="#2C0F23"/></g>
+<text class="n" x="116" y="645" text-anchor="start">arc-learning-map</text><text class="d" x="116" y="671" text-anchor="start">不知道该用哪个，就先看它</text>
+</svg>
